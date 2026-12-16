@@ -36,7 +36,7 @@ def test_scan_reads_tags_tech_data_and_reports_broken_files(tmp_path, mp3):
     assert (t.title, t.artist, t.album, t.track_no) == ("Song", "Artist", "Album", 3)
     assert t.has_cover and t.bitrate_kbps == 320
     assert 9.5 < t.duration_s < 10.5
-    assert t.missing == ["year", "genre"]
+    assert t.missing == ["album_artist", "year", "genre"]
     assert errors[0][0].name == "roto.mp3"
 
 

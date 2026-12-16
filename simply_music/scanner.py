@@ -47,6 +47,13 @@ def _text(tags, key: str) -> str | None:
     return value or None
 
 
+def _genre(tags) -> str | None:
+    """TCON puede traer el código numérico de ID3v1 ("(13)", "17"); mutagen lo traduce a nombre."""
+    frame = tags.get("TCON") if tags else None
+    genres = [g.strip() for g in (frame.genres if frame else []) if g.strip()]
+    return genres[0] if genres else None
+
+
 def _track_no(raw: str | None) -> int | None:
     if not raw:
         return None
@@ -70,7 +77,7 @@ def read_track(path: str | Path) -> Track:
         album_artist=_text(tags, "TPE2"),
         year=year[:4] if year else None,
         track_no=_track_no(_text(tags, "TRCK")),
-        genre=_text(tags, "TCON"),
+        genre=_genre(tags),
         has_cover=bool(tags) and any(k.startswith("APIC") for k in tags.keys()),
         bitrate_kbps=round(audio.info.bitrate / 1000),
         duration_s=round(audio.info.length, 2),

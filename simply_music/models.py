@@ -31,7 +31,7 @@ class Track:
     @property
     def missing(self) -> list[str]:
         """Campos que el enriquecedor (Fase 3) debe intentar completar."""
-        fields = ("title", "artist", "album", "year", "track_no", "genre")
+        fields = ("title", "artist", "album", "album_artist", "year", "track_no", "genre")
         out = [f for f in fields if getattr(self, f) in (None, "")]
         return out + ([] if self.has_cover else ["cover"])
 

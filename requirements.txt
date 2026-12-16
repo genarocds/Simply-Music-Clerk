@@ -1,7 +1,9 @@
-# Puro Python: instalan igual en PC y en Android (Termux), sin compilar nada en ARM.
+# Puro Python salvo Pillow. En Android/Termux instala Pillow con `pkg install python-pillow`
+# (ya compilado para ARM) ANTES de `pip install -r requirements.txt`.
 mutagen>=1.47,<2      # leer/escribir ID3, bitrate, duración, carátula (APIC)
 requests>=2.31,<3     # iTunes Search API / MusicBrainz / Cover Art Archive
 PyYAML>=6.0,<7        # config.yaml
+Pillow>=10            # validar, redimensionar y convertir carátulas a JPEG
 
 # Solo para desarrollo
 pytest>=8,<9

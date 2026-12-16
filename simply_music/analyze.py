@@ -1,0 +1,53 @@
+"""Vista previa de SOLO LECTURA (Fases 2–3): escanea, detecta duplicados y propone metadata/carátulas.
+No escribe en ningún MP3 ni mueve archivos. No es el CLI final (Fase 4).
+
+Uso: python -m simply_music.analyze --config config.yaml [--offline]
+"""
+from __future__ import annotations
+
+import argparse
+from collections import Counter
+
+from .config import load_config
+from .dedupe import find_duplicates
+from .enrich import Enricher
+from .models import Plan
+from .normalize import normalize_tracks
+from .scanner import scan
+
+
+def analyze(cfg: dict, enricher: Enricher | None = None):
+    tracks, errors = scan(cfg["input_dir"])
+    normalize_tracks(tracks, cfg)
+    groups = find_duplicates(tracks, cfg)
+    plan, results = Plan(), []
+    if cfg["metadata"]["enabled"]:
+        dups = {t.path for g in groups for t in g.duplicates}   # no gasta consultas en duplicados
+        results = (enricher or Enricher.from_config(cfg)).enrich(tracks, plan, skip=dups)
+    return tracks, errors, groups, plan, results
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(description="Vista previa (solo lectura) de Simply Music Clerk")
+    ap.add_argument("--config", default="config.yaml")
+    ap.add_argument("--offline", action="store_true", help="usar solo la caché, sin internet")
+    args = ap.parse_args(argv)
+    cfg = load_config(args.config, network={"offline": True} if args.offline else None)
+    tracks, errors, groups, plan, results = analyze(cfg)
+
+    print(f"Pistas: {len(tracks)} | ilegibles: {len(errors)} | grupos de duplicados: {len(groups)}")
+    print("Metadata:", dict(Counter(r.status for r in results)))
+    print("Acciones propuestas:", plan.summary() or "ninguna")
+    review = [r for r in results if r.status == "review"]
+    if review:
+        print("\nPara revisar a mano (no se aplicarán solas):")
+        for r in review:
+            c = r.candidate
+            print(f"  [{r.score:.2f}] {r.track.path.name} -> {c.artist} - {c.title} ({c.album}) · {r.message}")
+    for p, e in errors:
+        print(f"  ilegible: {p} ({e})")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
