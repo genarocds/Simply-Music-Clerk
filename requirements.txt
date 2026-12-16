@@ -1,0 +1,7 @@
+# Puro Python: instalan igual en PC y en Android (Termux), sin compilar nada en ARM.
+mutagen>=1.47,<2      # leer/escribir ID3, bitrate, duración, carátula (APIC)
+requests>=2.31,<3     # iTunes Search API / MusicBrainz / Cover Art Archive
+PyYAML>=6.0,<7        # config.yaml
+
+# Solo para desarrollo
+pytest>=8,<9
