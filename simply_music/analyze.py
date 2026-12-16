@@ -33,7 +33,12 @@ def main(argv=None) -> int:
     ap.add_argument("--offline", action="store_true", help="usar solo la caché, sin internet")
     args = ap.parse_args(argv)
     cfg = load_config(args.config, network={"offline": True} if args.offline else None)
-    tracks, errors, groups, plan, results = analyze(cfg)
+    try:
+        tracks, errors, groups, plan, results = analyze(cfg)
+    except (FileNotFoundError, PermissionError) as e:
+        print(f"No puedo leer la música: {e}")
+        print("En Termux: corre `termux-setup-storage`, acepta el permiso y revisa input_dir en config.yaml.")
+        return 1
 
     print(f"Pistas: {len(tracks)} | ilegibles: {len(errors)} | grupos de duplicados: {len(groups)}")
     print("Metadata:", dict(Counter(r.status for r in results)))

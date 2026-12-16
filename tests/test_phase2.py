@@ -127,3 +127,20 @@ def test_similar_detection_can_be_turned_off(tmp_path, mp3):
     mp3(tmp_path / "in/b.mp3", seed=2, title="Song", artist="A")
     c = cfg(tmp_path, duplicates={"similar": False})
     assert _scan_and_dedupe(tmp_path, c) == []
+
+
+def test_scan_refuses_missing_or_unreadable_folder(tmp_path):
+    import os
+    import pytest
+    with pytest.raises(FileNotFoundError):
+        scan(tmp_path / "no-existe")
+    locked = tmp_path / "locked"
+    locked.mkdir()
+    os.chmod(locked, 0)
+    try:
+        if os.access(locked, os.R_OK):   # como root no se puede bloquear: se omite esa parte
+            pytest.skip("el usuario actual ignora permisos")
+        with pytest.raises(PermissionError):
+            scan(locked)
+    finally:
+        os.chmod(locked, 0o755)

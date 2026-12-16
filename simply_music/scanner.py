@@ -89,9 +89,18 @@ def read_track(path: str | Path) -> Track:
 
 def scan(input_dir: str | Path) -> tuple[list[Track], list[tuple[Path, str]]]:
     """Devuelve (pistas leídas, errores). Un archivo dañado se reporta y no detiene el escaneo."""
+    input_dir = Path(input_dir)
+    if not input_dir.is_dir():
+        raise FileNotFoundError(f"no existe la carpeta {input_dir}")
+    if not os.access(input_dir, os.R_OK | os.X_OK):
+        raise PermissionError(f"sin permiso para leer {input_dir}")
     tracks: list[Track] = []
     errors: list[tuple[Path, str]] = []
-    for root, dirs, files in os.walk(input_dir):
+
+    def on_error(e: OSError) -> None:   # subcarpeta sin permiso: se reporta, no se ignora
+        errors.append((Path(e.filename or input_dir), f"{type(e).__name__}: {e.strerror}"))
+
+    for root, dirs, files in os.walk(input_dir, onerror=on_error):
         dirs.sort()
         for name in sorted(files):
             if not name.lower().endswith(".mp3"):
