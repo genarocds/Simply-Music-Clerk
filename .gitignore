@@ -4,3 +4,4 @@ __pycache__/
 .simply_music_cache.json
 simply_music_audit.jsonl
 simply_music_report.csv
+.ruff_cache/

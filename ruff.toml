@@ -1,0 +1,14 @@
+# Linter: errores reales (nombres sin definir, imports sin usar, variables sin usar, sintaxis
+# moderna) sin imponer estilo. Mismo mínimo de Python que el CI.
+target-version = "py310"
+line-length = 120
+
+[lint]
+select = ["E", "F", "W", "B", "UP", "I"]
+ignore = [
+    "E501",   # líneas largas: se deja al criterio de quien escribe
+    "B904",   # 'raise ... from' ya se usa donde importa
+]
+
+[lint.per-file-ignores]
+"tests/*" = ["B011"]

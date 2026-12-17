@@ -1,7 +1,7 @@
 """Modelo de datos: una pista escaneada y las acciones planeadas sobre ella."""
 from __future__ import annotations
 
-from dataclasses import dataclass, field, asdict
+from dataclasses import asdict, dataclass, field
 from enum import Enum
 from pathlib import Path
 

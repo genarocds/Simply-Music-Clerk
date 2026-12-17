@@ -188,6 +188,7 @@ python -m pytest -q
 - **Dónde corren:** en GitHub Actions (Ubuntu) con Python 3.10, 3.12 y 3.13, en cada pull request y en cada push a ramas `fase-*`. El resultado está en la pestaña **Actions** del repositorio.
 - **Qué usan:** MP3 generados por código y respuestas **simuladas** de iTunes, MusicBrainz y Cover Art Archive. No necesitan internet ni ffmpeg.
 - **Qué comprueban:** escaneo, duplicados, normalización, puntuación, elección del disco, carátulas, caché, modo sin conexión, reintentos, protección de originales, escrituras atómicas y nombres en español.
+- **Linter:** `ruff check .` (reglas en `ruff.toml`). CI lo corre antes de las pruebas. No está en `requirements.txt` porque en Termux pip intentaría compilarlo; en una PC: `pip install ruff`.
 - Si las corres como root, una prueba de permisos sale como *skipped*: es normal.
 
 ### 2. Comprobado en Android/Termux por el usuario
@@ -207,3 +208,7 @@ Ninguna de estas cosas se puede comprobar desde Linux CI:
 - [ ] Nombres de archivo con tildes y ñ guardados por otras apps de Android.
 - [ ] Una biblioteca grande: tiempo del escaneo y comportamiento con la pantalla apagada (`termux-wake-lock`).
 - [ ] Interrumpir con Ctrl+C a mitad de la búsqueda y volver a correr: debe retomar desde la caché.
+
+## Licencia
+
+[MIT](LICENSE).

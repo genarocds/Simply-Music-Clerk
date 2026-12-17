@@ -2,6 +2,7 @@ import json
 from pathlib import Path
 
 import pytest
+from fakes import TIMEOUT, FakeResponse, FakeSession, image_bytes, itunes_result, mb_recording
 from mutagen.id3 import ID3
 
 from simply_music.analyze import analyze
@@ -14,8 +15,6 @@ from simply_music.matching import score
 from simply_music.models import ActionType, Plan, Track
 from simply_music.providers import Candidate, ITunesProvider, MusicBrainzProvider, Query
 from simply_music.tagger import ProtectedPathError, apply_tags, embed_cover, write_cover_jpg
-
-from fakes import TIMEOUT, FakeResponse, FakeSession, image_bytes, itunes_result, mb_recording
 
 SEPS = [" feat. ", " ft. ", " featuring ", " & ", ", ", " x "]
 
@@ -87,8 +86,9 @@ def test_cache_dir_inside_input_is_rejected(tmp_path):
 
 
 def test_numeric_id3v1_genre_is_translated(tmp_path, mp3):
-    from simply_music.scanner import read_track
     from mutagen.id3 import TCON
+
+    from simply_music.scanner import read_track
     p = mp3(tmp_path / "g.mp3", title="x", artist="y")
     tags = ID3(p)
     tags.add(TCON(encoding=3, text=["(13)"]))
@@ -363,6 +363,7 @@ def test_invalid_images_are_rejected(raw, msg):
 
 def test_images_are_resized_and_converted_to_jpeg():
     import io
+
     from PIL import Image
     data, w, h = prepare_image(image_bytes(1500, 1500, "PNG", "RGBA"), 1000, 300)
     im = Image.open(io.BytesIO(data))

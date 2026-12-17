@@ -7,3 +7,4 @@ Pillow>=10            # validar, redimensionar y convertir carátulas a JPEG
 
 # Solo para desarrollo
 pytest>=8,<9
+# ruff (linter) no va aquí: en Termux pip intentaría compilarlo (Rust). Se instala solo en CI.

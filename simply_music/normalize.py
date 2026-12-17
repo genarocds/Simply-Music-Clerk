@@ -93,5 +93,5 @@ def normalize_tracks(tracks: list[Track], cfg: dict) -> None:
             variants[key(n)][n] += 1
     canonical = {k: _best_variant(c) for k, c in variants.items()}
 
-    for t, n in zip(tracks, names):
+    for t, n in zip(tracks, names, strict=True):
         t.norm_artist = canonical[key(n)] if n else unknown

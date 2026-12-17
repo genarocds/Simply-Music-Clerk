@@ -3,8 +3,7 @@ from pathlib import Path
 from simply_music.config import load_config
 from simply_music.dedupe import find_duplicates
 from simply_music.models import Track
-from simply_music.normalize import (clean, guess_from_filename, key, normalize_tracks,
-                                    safe_path_part, title_key)
+from simply_music.normalize import clean, guess_from_filename, key, normalize_tracks, safe_path_part, title_key
 from simply_music.scanner import audio_hash, scan
 
 
@@ -131,6 +130,7 @@ def test_similar_detection_can_be_turned_off(tmp_path, mp3):
 
 def test_scan_refuses_missing_or_unreadable_folder(tmp_path):
     import os
+
     import pytest
     with pytest.raises(FileNotFoundError):
         scan(tmp_path / "no-existe")

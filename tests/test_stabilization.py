@@ -8,8 +8,10 @@ from pathlib import Path
 
 import pytest
 import requests
+from fakes import FakeResponse, image_bytes
 from mutagen.id3 import ID3
 from PIL import Image
+from test_phase3 import ITUNES_OK, make_cfg, make_enricher, make_http
 
 from simply_music.artwork import ArtworkError, prepare_image
 from simply_music.cache import JsonCache, atomic_write_bytes
@@ -19,10 +21,6 @@ from simply_music.normalize import normalize_tracks, safe_path_part
 from simply_music.providers import ITunesProvider, MusicBrainzProvider, Query
 from simply_music.scanner import scan
 from simply_music.tagger import ProtectedPathError, apply_tags, embed_cover
-
-from fakes import FakeResponse, image_bytes
-from test_phase3 import ITUNES_OK, make_cfg, make_enricher, make_http
-
 
 # ---------- Red: cualquier fallo de requests se vuelve HttpError ----------
 

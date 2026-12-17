@@ -24,5 +24,7 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
           cache: pip
-      - run: pip install -r requirements.txt
+      - run: pip install -r requirements.txt ruff
+      - name: Linter (ruff)
+        run: ruff check .
       - run: python -m pytest -q
