@@ -57,3 +57,34 @@ def score(q: Query, c: Candidate, separators: list[str]) -> float:
     if a is None:
         s = min(s, 0.8)               # solo título: nunca se aplica sin revisión
     return round(s, 3)
+
+
+# ---------- Elegir la edición correcta entre resultados de la misma canción ----------
+
+_EDITION = re.compile(r"\s*[(\[][^)\]]*\b(deluxe|bonus|remaster(ed)?|edition|edici[oó]n|version|versi[oó]n|"
+                      r"expanded|anniversary|aniversario|special|especial)\b[^)\]]*[)\]]", re.I)
+_SINGLE = re.compile(r"\s+-\s+(single|ep)\s*$", re.I)
+_COMPILATION = re.compile(
+    r"\b(greatest hits|grandes [eé]xitos|[eé]xitos|best of|lo mejor de|essentials?|collection|"
+    r"colecci[oó]n|antolog[ií]a|compilation|recopilaci[oó]n|presents|vol\.?\s*\d+|hits|"
+    r"the very best|mix)\b", re.I)
+
+
+def album_core(album: str | None) -> str:
+    """'Barrio Fino (Deluxe Version)' y 'Barrio Fino - Single' -> 'Barrio Fino'."""
+    return _SINGLE.sub("", _EDITION.sub("", album or "")).strip()
+
+
+def album_sim(a: str | None, b: str | None) -> float:
+    return _ratio(key(album_core(a)), key(album_core(b)))
+
+
+def is_compilation(c: Candidate) -> bool:
+    return c.compilation or bool(_COMPILATION.search(c.album or ""))
+
+
+def preference(c: Candidate) -> tuple:
+    """Entre resultados empatados: álbum de estudio antes que recopilatorio, álbum antes que
+    sencillo, edición normal antes que Deluxe/Bonus y, por último, la publicación más antigua."""
+    year = int(c.year) if (c.year or "").isdigit() else 9999
+    return (is_compilation(c), bool(_SINGLE.search(c.album or "")), bool(_EDITION.search(c.album or "")), year)

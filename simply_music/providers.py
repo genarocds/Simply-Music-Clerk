@@ -8,6 +8,9 @@ from dataclasses import asdict, dataclass, fields
 
 from .cache import JsonCache
 from .http import HttpClient, OfflineError
+from .normalize import key
+
+VARIOUS_ARTISTS = {"various artists", "varios artistas", "artistas varios", "various", "va"}
 
 ITUNES_URL = "https://itunes.apple.com/search"
 MB_URL = "https://musicbrainz.org/ws/2/recording"
@@ -36,6 +39,7 @@ class Candidate:
     duration_s: float | None = None
     artwork_url: str | None = None
     source_id: str | None = None
+    compilation: bool = False   # el proveedor lo marca como recopilatorio
 
 
 _FIELDS = {f.name for f in fields(Candidate)}
@@ -129,6 +133,7 @@ class ITunesProvider(_Provider):
             # Apple sirve cualquier tamaño cambiando el sufijo de la URL.
             artwork_url=re.sub(r"\d+x\d+bb", "1000x1000bb", art) if art.startswith("https://") else None,
             source_id=str(r.get("trackId") or ""),
+            compilation=key(r.get("collectionArtistName")) in VARIOUS_ARTISTS,
         )
 
 
@@ -188,12 +193,14 @@ class MusicBrainzProvider(_Provider):
                     track_no = _int(tracks[0].get("number"))
                     break
             mbid = str(rel.get("id") or "")
+            group = rel.get("release-group") if isinstance(rel.get("release-group"), dict) else {}
+            album_artist = _credit(rel.get("artist-credit"))
             out.append(Candidate(
                 source="musicbrainz",
                 title=str(rec["title"]),
                 artist=artist,
                 album=rel.get("title"),
-                album_artist=_credit(rel.get("artist-credit")),
+                album_artist=album_artist,
                 year=str(rel.get("date") or rec.get("first-release-date") or "")[:4] or None,
                 track_no=track_no,
                 genre=None,   # las etiquetas de MusicBrainz son de la comunidad, poco fiables como género
@@ -201,5 +208,7 @@ class MusicBrainzProvider(_Provider):
                 # El id va en la URL: solo se acepta con forma de MBID (evita URLs armadas con texto raro).
                 artwork_url=CAA_URL.format(mbid) if re.fullmatch(r"[0-9a-f-]{36}", mbid) else None,
                 source_id=rec.get("id"),
+                compilation="Compilation" in (group.get("secondary-types") or [])
+                            or key(album_artist) in VARIOUS_ARTISTS,
             ))
         return out

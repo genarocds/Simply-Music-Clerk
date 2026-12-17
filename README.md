@@ -35,14 +35,17 @@ Organizador de bibliotecas MP3 pensado para Android (Termux): escanea, detecta d
 
 ## Cómo decide la Fase 3
 
-1. Arma la búsqueda con título, artista, álbum, artista del álbum y duración (si faltan etiquetas, usa el nombre del archivo `Artista - Título.mp3`).
+1. Arma la búsqueda con título, artista, álbum, artista del álbum y duración (si faltan etiquetas, usa el nombre del archivo `Artista - Título.mp3`). **Sin artista no busca**: buscar solo por título trae canciones de otros artistas.
 2. Consulta iTunes. Solo si no hay un resultado seguro consulta MusicBrainz (máx. 1 petición/seg).
-3. Puntúa cada resultado: título 50 %, artista 30 %, duración 15 %, álbum 5 %. Ignora tildes, mayúsculas y "feat.".
-4. Topes: otro título u otro artista → máx. 0.50; diferencia de duración > 15 s (en vivo, remix) → máx. 0.60; sin artista → máx. 0.80.
+3. **¿Es la canción correcta?** Puntúa cada resultado: título 50 %, artista 30 %, duración 15 %, álbum 5 %. Ignora tildes, mayúsculas y "feat.". Topes: otro título u otro artista → máx. 0.50; diferencia de duración > 15 s (en vivo, remix) → máx. 0.60.
+4. **¿Es el disco correcto?** Una canción sale en varios discos, así que entre los resultados seguros:
+   - Si tu MP3 ya tiene álbum, se busca ese disco. Si ningún resultado es de ese disco, solo se proponen título, artista y género; nada de año, pista ni carátula de otro disco.
+   - Si no tiene álbum, el orden de preferencia es: álbum de estudio antes que recopilatorio, álbum antes que sencillo, edición normal antes que Deluxe/Bonus y, por último, el más antiguo.
+   - Si el mejor resultado es un recopilatorio, va a revisión: su año y su álbum suelen estar mal.
 5. Resultado:
-   - **≥ 0.85** y sin empate → `matched`: se propone el cambio.
-   - **0.60–0.85**, o dos resultados empatados que cambiarían las etiquetas de forma distinta → `review`: solo se lista.
-   - **< 0.60** → `no_match`.
+   - `matched`: se propone el cambio.
+   - `review`: confianza entre 0.60 y 0.85, solo hay recopilatorios, o dos discos igual de buenos con datos distintos. Se lista junto con las alternativas y nunca se aplica solo.
+   - `no_match`: confianza menor a 0.60, o sin artista.
 6. Solo rellena campos vacíos. Para sobrescribir, hay que nombrar el campo en `metadata.overwrite_fields`.
 7. Las carátulas existentes se respetan salvo `artwork.replace_existing: true`.
 

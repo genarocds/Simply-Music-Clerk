@@ -60,7 +60,9 @@ def main(argv=None) -> int:
         print("\nPara revisar a mano (no se aplicarán solas):")
         for r in review:
             c = r.candidate
-            print(f"  [{r.score:.2f}] {r.track.path.name} -> {c.artist} - {c.title} ({c.album}) · {r.message}")
+            print(f"  [{r.score:.2f}] {r.track.path.name} -> {c.artist} - {c.title} ({c.album}, {c.year}) · {r.message}")
+            for s, alt in r.alternatives[:2]:
+                print(f"         o [{s:.2f}] {alt.artist} - {alt.title} ({alt.album}, {alt.year})")
     for p, e in errors:
         print(f"  ilegible: {p} ({e})")
     return 0
