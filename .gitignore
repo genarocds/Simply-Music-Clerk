@@ -8,3 +8,10 @@ simply_music_report.csv
 build/
 *.egg-info/
 config.local.yaml
+# Android
+android/.gradle/
+android/local.properties
+android/.kotlin/
+*.apk
+*.keystore
+*.jks
