@@ -241,3 +241,24 @@ def test_musicbrainz_down_keeps_itunes_result(tmp_path):
 def test_musicbrainz_parses_release_kind_counts_and_first_year():
     [c] = MusicBrainzProvider.parse(mb_body("x", "A", 1000, "1978-05-01", [mb_rel(1, "Disco", kind="EP", count=4)]))
     assert (c.release_kind, c.track_count, c.first_year) == ("ep", 4, "1978")
+
+
+def test_impossible_year_discarded_and_studio_album_chosen(tmp_path):
+    """Tercera prueba real: iTunes también traía 'Comedia' (1978) y 'Greatest Hits' (1978)."""
+    itunes = [itunes_result("El Cantante", "Héctor Lavoe", "El Cantante de los Cantantes", 622_000, year="1969"),
+              itunes_result("El Cantante", "Héctor Lavoe", "Greatest Hits", 640_000, year="1978"),
+              itunes_result("El Cantante", "Héctor Lavoe", "Comedia", 640_000, year="1978", track=3)]
+    mb = mb_body("El Cantante", "Héctor Lavoe", 622_000, "1978", [
+        mb_rel(1, "Salsa Hits", secondary=["Compilation"], date="1995")])
+    r, plan = run_both(tmp_path, itunes, mb, title="El Cantante", artist="Héctor Lavoe", duration_s=622)
+    assert r.status == "matched" and r.candidate.album == "Comedia" and "1969" in r.message
+    assert plan.actions[0].changes["year"] == [None, "1978"]
+
+
+def test_impossible_year_with_only_compilations_left_goes_to_review(tmp_path):
+    itunes = [itunes_result("El Cantante", "Héctor Lavoe", "El Cantante de los Cantantes", 622_000, year="1969"),
+              itunes_result("El Cantante", "Héctor Lavoe", "Greatest Hits", 622_000, year="1978")]
+    mb = mb_body("El Cantante", "Héctor Lavoe", 622_000, "1978", [
+        mb_rel(1, "Salsa Hits", secondary=["Compilation"], date="1995")])
+    r, plan = run_both(tmp_path, itunes, mb, title="El Cantante", artist="Héctor Lavoe", duration_s=622)
+    assert r.status == "review" and plan.actions == []

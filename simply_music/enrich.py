@@ -138,11 +138,21 @@ class Enricher:
                 return MatchResult(t, "matched", score(q, c, self.separators), c,
                                    [(r.score, r.candidate)] + r.alternatives[:2],
                                    f"iTunes proponía '{r.candidate.album}'; MusicBrainz indica el original")
-        year = r.candidate.year
-        if first and year and year.isdigit() and int(year) < first - 1:
-            return MatchResult(t, "review", r.score, r.candidate, r.alternatives,
-                               f"iTunes dice {year}, pero la grabación es de {first} según MusicBrainz")
-        return r
+        def impossible(c: Candidate) -> bool:   # publicado antes de que existiera la grabación
+            return bool(first and (c.year or "").isdigit() and int(c.year) < first - 1)
+
+        if not impossible(r.candidate):
+            return r
+        valid = [(s, c) for s, c in ranked
+                 if s >= self.min_score and c.source != "musicbrainz" and not impossible(c)]
+        if valid:
+            s, c = min(valid, key=lambda x: (preference(x[1]), -x[0]))
+            if not is_compilation(c):
+                return MatchResult(t, "matched", s, c, [x for x in ranked if x[1] is not c][:3],
+                                   f"descartado '{r.candidate.album}' ({r.candidate.year}): "
+                                   f"la grabación es de {first} según MusicBrainz")
+        return MatchResult(t, "review", r.score, r.candidate, r.alternatives,
+                           f"iTunes dice {r.candidate.year}, pero la grabación es de {first} según MusicBrainz")
 
     def match(self, t: Track) -> MatchResult:
         q = query_for(t, self.unknown)
