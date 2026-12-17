@@ -94,17 +94,25 @@ def is_reissue(c: Candidate) -> bool:
     return bool(m and (c.year or "").isdigit() and abs(int(m.group()) - int(c.year)) > 1)
 
 
-_LIVE = re.compile(r"\b(en vivo|live|en directo|unplugged|ac[uú]stico|in concert|concierto)\b", re.I)
+# En el nombre de un DISCO basta la palabra ("Sirope Vivo", "MTV Unplugged", "Live at Wembley").
+_LIVE_ALBUM = re.compile(r"\b(en vivo|vivo|live|en directo|directo|unplugged|ac[uú]stico|in concert|concierto)\b", re.I)
+# En el título de una CANCIÓN solo cuenta como marca: "(En Vivo)", "- Live". Así "Vivo Por Ella" o
+# "Live and Let Die" no se toman por versiones en vivo.
+_LIVE_TITLE = re.compile(r"[(\[\-–]\s*(en vivo|live|en directo|unplugged|ac[uú]stico)\b", re.I)
+
+
+def is_live_album(c: Candidate) -> bool:
+    return c.live or bool(_LIVE_ALBUM.search(c.album or ""))
 
 
 def is_live(c: Candidate) -> bool:
-    """'El tren de los momentos: En vivo desde Buenos Aires', 'MTV Unplugged', o marcado por MusicBrainz."""
-    return c.live or bool(_LIVE.search(c.album or "")) or bool(_LIVE.search(c.title or ""))
+    """Disco en vivo ('Sirope Vivo', marcado Live por MusicBrainz) o versión en vivo ('Canción (En Vivo)')."""
+    return is_live_album(c) or bool(_LIVE_TITLE.search(c.title or ""))
 
 
 def wants_live(title: str | None) -> bool:
     """La pista misma es una versión en vivo: entonces un disco en vivo es lo correcto."""
-    return bool(_LIVE.search(title or ""))
+    return bool(_LIVE_TITLE.search(title or ""))
 
 
 def is_compilation(c: Candidate) -> bool:
@@ -116,6 +124,5 @@ def preference(c: Candidate, live_ok: bool = False) -> tuple:
     (salvo que la pista sea en vivo), original antes que
     reedición, álbum antes que sencillo/EP, edición normal antes que Deluxe/Bonus y, por último, la publicación más antigua."""
     year = int(c.year) if (c.year or "").isdigit() else 9999
-    live_album = c.live or bool(_LIVE.search(c.album or ""))
-    return (is_compilation(c), live_album != live_ok, is_reissue(c), is_short_release(c),
+    return (is_compilation(c), is_live_album(c) != live_ok, is_reissue(c), is_short_release(c),
             bool(_EDITION.search(c.album or "")), year)

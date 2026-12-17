@@ -292,4 +292,19 @@ def test_live_detection():
     assert is_live(Candidate("i", "x", album="Disco", live=True))
     assert not is_live(Candidate("i", "x", album="Vivir"))          # "Vivir" no es "en vivo"
     assert not is_live(Candidate("i", "Vivir Mi Vida", album="3.0"))
-    assert wants_live("Tití Me Preguntó (En Vivo)") and not wants_live("Tití Me Preguntó")
+    assert is_live(Candidate("i", "x", album="Sirope Vivo"))                 # quinta prueba real
+    assert not is_live(Candidate("i", "Vivo Por Ella", album="Romanza"))     # la palabra en el título no basta
+    assert not is_live(Candidate("i", "Live and Let Die", album="Wings"))
+    assert wants_live("Tití Me Preguntó (En Vivo)") and wants_live("Song - Live")
+    assert not wants_live("Tití Me Preguntó") and not wants_live("Vivo Por Ella")
+
+
+def test_musicbrainz_never_swaps_to_a_newer_album(tmp_path):
+    """Quinta prueba real: MusicBrainz solo trajo 'Sirope Vivo' (2015, sin marca Live) y se cambió 'Más' (1997)."""
+    itunes = [itunes_result("Corazón Partío", "Alejandro Sanz", "Más (Bonus Version)", 345_000, year="1997", track=3),
+              itunes_result("Corazón Partío", "Alejandro Sanz", "Sirope Vivo", 345_000, year="2015", track=12)]
+    mb = mb_body("Corazón Partío", "Alejandro Sanz", 345_000, "1997", [
+        mb_rel(1, "Grandes Momentos", count=14, date="2015", status="Official")])
+    r, plan = run_both(tmp_path, itunes, mb, title="Corazon Partio", artist="Alejandro Sanz", duration_s=345)
+    assert r.status == "matched" and r.candidate.album == "Más (Bonus Version)"
+    assert plan.actions[0].changes["year"] == [None, "1997"]

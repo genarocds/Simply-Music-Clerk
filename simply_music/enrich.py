@@ -7,7 +7,7 @@ from dataclasses import dataclass, field, replace
 from .artwork import ArtworkError, ArtworkFetcher
 from .cache import JsonCache
 from .http import HttpClient, HttpError, OfflineError
-from .matching import album_sim, is_compilation, is_live, preference, score, wants_live
+from .matching import album_sim, is_compilation, is_live, is_reissue, preference, score, wants_live
 from .models import Action, ActionType, Plan, Track
 from .normalize import clean
 from .providers import Candidate, ITunesProvider, MusicBrainzProvider, Query
@@ -129,7 +129,17 @@ class Enricher:
         years = [int(c.first_year) for c in sure if (c.first_year or "").isdigit()]
         first = min(years) if years else None
 
-        if not is_compilation(original):
+        def impossible(c: Candidate) -> bool:   # publicado antes de que existiera la grabación
+            return bool(first and (c.year or "").isdigit() and int(c.year) < first - 1)
+
+        def year(c: Candidate) -> int:
+            return int(c.year) if (c.year or "").isdigit() else 9999
+
+        # Solo se cambia lo que eligió iTunes si MusicBrainz conoce un disco MÁS ANTIGUO o si lo elegido es
+        # sospechoso. Sin esto, una búsqueda de MusicBrainz que no trae el original (solo devuelve unas pocas
+        # ediciones) cambiaba 'Más' (1997) por un disco en vivo de 2015.
+        suspect = (is_live(r.candidate) and not live_ok) or is_reissue(r.candidate) or impossible(r.candidate)
+        if not is_compilation(original) and (suspect or year(original) < year(r.candidate)):
             same = [(s, c) for s, c in ranked
                     if s >= self.min_score and c.source != "musicbrainz"
                     and album_sim(c.album, original.album) >= SAME_ALBUM]
@@ -145,9 +155,6 @@ class Enricher:
                 return MatchResult(t, "matched", score(q, c, self.separators), c,
                                    [(r.score, r.candidate)] + r.alternatives[:2],
                                    f"iTunes proponía '{r.candidate.album}'; MusicBrainz indica el original")
-        def impossible(c: Candidate) -> bool:   # publicado antes de que existiera la grabación
-            return bool(first and (c.year or "").isdigit() and int(c.year) < first - 1)
-
         if not impossible(r.candidate):
             return r
         valid = [(s, c) for s, c in ranked
