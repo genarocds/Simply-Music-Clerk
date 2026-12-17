@@ -1,0 +1,6 @@
+__pycache__/
+.pytest_cache/
+*.pyc
+.simply_music_cache.json
+simply_music_audit.jsonl
+simply_music_report.csv

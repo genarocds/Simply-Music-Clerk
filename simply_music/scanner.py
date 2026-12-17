@@ -1,0 +1,97 @@
+"""Escaneo recursivo de .mp3: etiquetas ID3 + datos técnicos + hash del audio."""
+from __future__ import annotations
+
+import hashlib
+import os
+from pathlib import Path
+
+from mutagen.mp3 import MP3
+
+from .models import Track
+
+CHUNK = 1 << 20  # 1 MB: memoria constante aunque el archivo sea grande
+
+
+def audio_hash(path: str | Path) -> str:
+    """SHA-256 solo del audio: ignora la etiqueta ID3v2 inicial y la ID3v1 final,
+    así dos copias con etiquetas distintas siguen contando como duplicado exacto.
+    shortcut: no salta etiquetas APEv2 ni ID3v2 repetidas; raras en MP3, ampliar si aparecen."""
+    with open(path, "rb") as f:
+        size = os.fstat(f.fileno()).st_size
+        start, end = 0, size
+        head = f.read(10)
+        if len(head) == 10 and head[:3] == b"ID3":
+            tag_size = (head[6] << 21) | (head[7] << 14) | (head[8] << 7) | head[9]
+            start = 10 + tag_size + (10 if head[5] & 0x10 else 0)  # +footer si existe
+        if size >= 128:
+            f.seek(size - 128)
+            if f.read(3) == b"TAG":
+                end = size - 128
+        h = hashlib.sha256()
+        f.seek(start)
+        remaining = max(0, end - start)
+        while remaining:
+            block = f.read(min(CHUNK, remaining))
+            if not block:
+                break
+            h.update(block)
+            remaining -= len(block)
+    return h.hexdigest()
+
+
+def _text(tags, key: str) -> str | None:
+    frame = tags.get(key) if tags else None
+    if not frame or not getattr(frame, "text", None):
+        return None
+    value = str(frame.text[0]).strip()
+    return value or None
+
+
+def _track_no(raw: str | None) -> int | None:
+    if not raw:
+        return None
+    try:
+        return int(raw.split("/")[0])
+    except ValueError:
+        return None
+
+
+def read_track(path: str | Path) -> Track:
+    path = Path(path)
+    audio = MP3(path)
+    tags = audio.tags
+    year = _text(tags, "TDRC")
+    stat = path.stat()
+    return Track(
+        path=path,
+        title=_text(tags, "TIT2"),
+        artist=_text(tags, "TPE1"),
+        album=_text(tags, "TALB"),
+        album_artist=_text(tags, "TPE2"),
+        year=year[:4] if year else None,
+        track_no=_track_no(_text(tags, "TRCK")),
+        genre=_text(tags, "TCON"),
+        has_cover=bool(tags) and any(k.startswith("APIC") for k in tags.keys()),
+        bitrate_kbps=round(audio.info.bitrate / 1000),
+        duration_s=round(audio.info.length, 2),
+        size_bytes=stat.st_size,
+        mtime=stat.st_mtime,
+        audio_hash=audio_hash(path),
+    )
+
+
+def scan(input_dir: str | Path) -> tuple[list[Track], list[tuple[Path, str]]]:
+    """Devuelve (pistas leídas, errores). Un archivo dañado se reporta y no detiene el escaneo."""
+    tracks: list[Track] = []
+    errors: list[tuple[Path, str]] = []
+    for root, dirs, files in os.walk(input_dir):
+        dirs.sort()
+        for name in sorted(files):
+            if not name.lower().endswith(".mp3"):
+                continue
+            p = Path(root) / name
+            try:
+                tracks.append(read_track(p))
+            except Exception as e:  # mutagen lanza varios tipos; todos significan "no se pudo leer"
+                errors.append((p, f"{type(e).__name__}: {e}"))
+    return tracks, errors

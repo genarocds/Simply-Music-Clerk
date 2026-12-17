@@ -1,0 +1,48 @@
+# Simply Music — configuración
+# Android (Termux): corre `termux-setup-storage` una vez para tener acceso a ~/storage/shared.
+# Tarjeta SD: usa /storage/XXXX-XXXX/... (Termux solo puede escribir en Android/data/com.termux de la SD).
+
+input_dir: ~/storage/shared/Music                 # NUNCA se modifica
+output_dir: ~/storage/shared/Music_Organizada     # aquí se copia la biblioteca limpia
+dry_run: true                       # true = solo reporte. Para aplicar: --apply
+
+duplicates:
+  exact: true                       # mismo hash SHA-256 del flujo de audio
+  similar: true                     # mismo artista+título normalizados
+  duration_tolerance_s: 2           # y duración dentro de ±2 s
+  keep_priority: [bitrate, size, mtime, path]   # orden de desempate
+  action: quarantine                # quarantine | report_only
+  quarantine_dir: _duplicates_quarantine
+
+artists:
+  collaborations: primary           # primary = "A feat. B" va a carpeta "A" | separate = carpeta propia
+  separators: [" feat. ", " ft. ", " featuring ", " & ", ", ", " x "]
+  keep_accents: true                # "Héctor" se queda con tilde
+  aliases:                          # variante -> nombre oficial (también protege nombres con "," o "&")
+    "badbunny": "Bad Bunny"
+    "Earth, Wind & Fire": "Earth, Wind & Fire"
+
+layout:
+  with_album: "{artist}/{album}/{track:02d} - {title}.mp3"
+  without_album: "{artist}/{artist} - {title}.mp3"
+  unknown_artist: "Artista Desconocido"
+
+metadata:
+  enabled: true
+  providers: [itunes, musicbrainz]  # en ese orden
+  only_fill_missing: true           # no pisa etiquetas que ya existen
+  min_match_score: 0.85
+  cache_file: .simply_music_cache.json
+  rate_limit_s: 1.1                 # MusicBrainz pide ≤1 petición/seg
+  user_agent: "SimplyMusic/0.1 (contacto@ejemplo.com)"
+
+artwork:
+  enabled: true
+  size_px: 1000
+  embed: true                       # etiqueta APIC
+  save_cover_jpg: true              # cover.jpg en la carpeta del álbum
+  replace_existing: false
+
+logging:
+  audit_log: simply_music_audit.jsonl   # una línea por acción, permite revertir
+  report_csv: simply_music_report.csv
