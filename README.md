@@ -10,7 +10,8 @@ Organizador de bibliotecas de música (MP3 y M4A/AAC) pensado para Android (Term
 - [x] Fase 2: escáner, normalizador de artistas y detección de duplicados
 - [x] Fase 3: metadata (iTunes / MusicBrainz), carátulas (Cover Art Archive), caché y protección de las APIs
 - [x] Fase 4: organizador (copias en `output_dir`), cuarentena, registro de auditoría, deshacer, reporte CSV y comando `simply-music`
-- [ ] Fase 5: guía completa y validación con música real. Ver [Fase 5: alcance pendiente](#fase-5-alcance-pendiente)
+- [x] Fase 5: guía ([docs/GUIA.md](docs/GUIA.md)), soporte M4A y validación con la biblioteca real del usuario (71 M4A). Queda pendiente comprobar las carátulas en el reproductor: ver [Fase 5: alcance pendiente](#fase-5-alcance-pendiente)
+- [ ] Fase 6: app Android instalable con pantallas (simular, revisar, copiar, deshacer). Compila en GitHub Actions; falta probarla en el teléfono. Ver [docs/APP.md](docs/APP.md)
 
 ## Módulos
 
@@ -33,6 +34,8 @@ Organizador de bibliotecas de música (MP3 y M4A/AAC) pensado para Android (Term
 | `report.py` | Reporte CSV por pista (UTF-8 con BOM: se abre bien en Excel) |
 | `cli.py` | Comando `simply-music` (también `python -m simply_music`) |
 | `analyze.py` | Vista previa de solo lectura de las Fases 2–3 (sin rutas de destino). La reemplaza `simply-music` |
+| `simply_music/app_api.py` | API de la app Android: ajustes, simular en segundo plano, revisar, copiar, deshacer |
+| `android/` | App Android (Chaquopy + WebView). Ver [docs/APP.md](docs/APP.md) |
 | `tools/make_sample_library.py` | Crea 15 MP3 sintéticos de prueba (no es parte de la app) |
 
 ## Instalación en Android (Termux)
