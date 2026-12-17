@@ -2,7 +2,7 @@
 No escribe en ningún MP3. Los cambios se aplican en la Fase 4, sobre copias."""
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from .artwork import ArtworkError, ArtworkFetcher
 from .cache import JsonCache
@@ -104,6 +104,46 @@ class Enricher:
         msg = "el disco no coincide con tu etiqueta de álbum: solo título, artista y género" if track_only else ""
         return MatchResult(t, "matched", best_score, best, others, msg, track_only)
 
+    def _confirm_album(self, t: Track, q: Query, r: MatchResult,
+                       ranked: list[tuple[float, Candidate]]) -> MatchResult:
+        """iTunes sabe bien QUÉ canción es, pero a veces elige una reedición o un recopilatorio.
+        MusicBrainz sabe cuál fue el disco ORIGINAL. Solo se consulta si el MP3 no trae álbum."""
+        mb = next((p for p in self.providers if p.name == "musicbrainz"), None)
+        if t.album or r.track_only or r.candidate.source == "musicbrainz" or mb is None:
+            return r
+        try:
+            found = mb.search(q)
+        except (OfflineError, HttpError):
+            return r   # sin confirmación se queda lo de iTunes, que ya pasó todos los filtros
+        sure = [c for c in found if score(q, c, self.separators) >= self.min_score]
+        if not sure:
+            return r
+        original = min(sure, key=preference)
+        years = [int(c.first_year) for c in sure if (c.first_year or "").isdigit()]
+        first = min(years) if years else None
+
+        if not is_compilation(original):
+            same = [(s, c) for s, c in ranked
+                    if s >= self.min_score and c.source != "musicbrainz"
+                    and album_sim(c.album, original.album) >= SAME_ALBUM]
+            if same:   # iTunes también tiene el disco original: se usa (trae género y carátula buena)
+                s, c = min(same, key=lambda x: (preference(x[1]), -x[0]))
+                if c is r.candidate:
+                    return r
+                return MatchResult(t, "matched", s, c, [x for x in ranked if x[1] is not c][:3],
+                                   f"disco confirmado con MusicBrainz: {original.album}")
+            if album_sim(r.candidate.album, original.album) < SAME_ALBUM:
+                # iTunes no tiene el original: se toma el de MusicBrainz, conservando el género de iTunes.
+                c = replace(original, genre=original.genre or r.candidate.genre)
+                return MatchResult(t, "matched", score(q, c, self.separators), c,
+                                   [(r.score, r.candidate)] + r.alternatives[:2],
+                                   f"iTunes proponía '{r.candidate.album}'; MusicBrainz indica el original")
+        year = r.candidate.year
+        if first and year and year.isdigit() and int(year) < first - 1:
+            return MatchResult(t, "review", r.score, r.candidate, r.alternatives,
+                               f"iTunes dice {year}, pero la grabación es de {first} según MusicBrainz")
+        return r
+
     def match(self, t: Track) -> MatchResult:
         q = query_for(t, self.unknown)
         if not q.title:
@@ -129,6 +169,8 @@ class Enricher:
             status = "offline" if offline else "error" if errors else "no_match"
             return MatchResult(t, status, message="; ".join(errors))
         r = self._decide(t, ranked)
+        if r.status == "matched":
+            r = self._confirm_album(t, q, r, ranked)
         if errors:
             r.message = "; ".join(errors + ([r.message] if r.message else []))
         return r

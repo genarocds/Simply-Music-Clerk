@@ -40,7 +40,8 @@ Organizador de bibliotecas MP3 pensado para Android (Termux): escanea, detecta d
 3. **¿Es la canción correcta?** Puntúa cada resultado: título 50 %, artista 30 %, duración 15 %, álbum 5 %. Ignora tildes, mayúsculas y "feat.". Topes: otro título u otro artista → máx. 0.50; diferencia de duración > 15 s (en vivo, remix) → máx. 0.60.
 4. **¿Es el disco correcto?** Una canción sale en varios discos, así que entre los resultados seguros:
    - Si tu MP3 ya tiene álbum, se busca ese disco. Si ningún resultado es de ese disco, solo se proponen título, artista y género; nada de año, pista ni carátula de otro disco.
-   - Si no tiene álbum, el orden de preferencia es: álbum de estudio antes que recopilatorio, álbum antes que sencillo, edición normal antes que Deluxe/Bonus y, por último, el más antiguo.
+   - Si no tiene álbum, el orden de preferencia es: álbum de estudio antes que recopilatorio, original antes que reedición (un nombre con otro año, como "VERANO GASOLINA 2024"), álbum completo antes que sencillo o EP (menos de 5 pistas), edición normal antes que Deluxe/Bonus y, por último, el más antiguo.
+   - **Confirmación con MusicBrainz** (solo si el MP3 no trae álbum): se busca la primera edición oficial de esa grabación. Si iTunes también la tiene, se usa la de iTunes; si no, se usa la de MusicBrainz, conservando el género de iTunes. Si iTunes da un año anterior a la primera publicación de la grabación, va a revisión. Si MusicBrainz no responde, se queda lo de iTunes. Esto añade ~1 s por canción.
    - Si el mejor resultado es un recopilatorio, va a revisión: su año y su álbum suelen estar mal.
 5. Resultado:
    - `matched`: se propone el cambio.

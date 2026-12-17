@@ -79,12 +79,27 @@ def album_sim(a: str | None, b: str | None) -> float:
     return _ratio(key(album_core(a)), key(album_core(b)))
 
 
+_YEAR_IN_NAME = re.compile(r"\b(19[5-9]\d|20[0-4]\d)\b")
+
+
+def is_short_release(c: Candidate) -> bool:
+    """Sencillo o EP: por el nombre, por el tipo de MusicBrainz o por tener menos de 5 pistas."""
+    return (bool(_SINGLE.search(c.album or "")) or c.release_kind in ("single", "ep")
+            or (c.track_count is not None and c.track_count < 5))
+
+
+def is_reissue(c: Candidate) -> bool:
+    """'VERANO GASOLINA 2024' con canción de 2004: el año del nombre no es el de la canción."""
+    m = _YEAR_IN_NAME.search(c.album or "")
+    return bool(m and (c.year or "").isdigit() and abs(int(m.group()) - int(c.year)) > 1)
+
+
 def is_compilation(c: Candidate) -> bool:
     return c.compilation or bool(_COMPILATION.search(c.album or ""))
 
 
 def preference(c: Candidate) -> tuple:
-    """Entre resultados empatados: álbum de estudio antes que recopilatorio, álbum antes que
-    sencillo, edición normal antes que Deluxe/Bonus y, por último, la publicación más antigua."""
+    """Entre resultados empatados: álbum de estudio antes que recopilatorio, original antes que
+    reedición, álbum antes que sencillo/EP, edición normal antes que Deluxe/Bonus y, por último, la publicación más antigua."""
     year = int(c.year) if (c.year or "").isdigit() else 9999
-    return (is_compilation(c), bool(_SINGLE.search(c.album or "")), bool(_EDITION.search(c.album or "")), year)
+    return (is_compilation(c), is_reissue(c), is_short_release(c), bool(_EDITION.search(c.album or "")), year)

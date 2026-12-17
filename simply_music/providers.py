@@ -40,6 +40,9 @@ class Candidate:
     artwork_url: str | None = None
     source_id: str | None = None
     compilation: bool = False   # el proveedor lo marca como recopilatorio
+    track_count: int | None = None   # pistas del disco: un sencillo o EP tiene pocas
+    release_kind: str | None = None  # album | single | ep (MusicBrainz)
+    first_year: str | None = None    # primera publicación de la GRABACIÓN (MusicBrainz)
 
 
 _FIELDS = {f.name for f in fields(Candidate)}
@@ -134,6 +137,7 @@ class ITunesProvider(_Provider):
             artwork_url=re.sub(r"\d+x\d+bb", "1000x1000bb", art) if art.startswith("https://") else None,
             source_id=str(r.get("trackId") or ""),
             compilation=key(r.get("collectionArtistName")) in VARIOUS_ARTISTS,
+            track_count=_int(r.get("trackCount")),
         )
 
 
@@ -210,5 +214,8 @@ class MusicBrainzProvider(_Provider):
                 source_id=rec.get("id"),
                 compilation="Compilation" in (group.get("secondary-types") or [])
                             or key(album_artist) in VARIOUS_ARTISTS,
+                track_count=_int(rel.get("track-count")),
+                release_kind=str(group.get("primary-type") or "").lower() or None,
+                first_year=str(rec.get("first-release-date") or "")[:4] or None,
             ))
         return out

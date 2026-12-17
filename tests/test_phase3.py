@@ -256,7 +256,8 @@ def test_enrich_proposes_tag_and_cover_actions_without_touching_files(tmp_path, 
     assert cover.type == ActionType.COVER and cover.changes["width"] == 1000
     assert Path(cover.changes["image"]).is_relative_to(tmp_path / "cache")
     assert f.read_bytes() == before                                   # el original no cambió
-    assert not any("musicbrainz" in c["url"] for c in http.session.calls)   # iTunes bastó
+    mb = [c for c in http.session.calls if "musicbrainz" in c["url"]]
+    assert len(mb) == 1 and r.candidate.source == "itunes"   # solo para confirmar el disco; si falla, vale iTunes
 
 
 def test_falls_back_to_musicbrainz_when_itunes_has_nothing(tmp_path):

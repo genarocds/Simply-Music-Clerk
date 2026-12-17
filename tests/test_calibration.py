@@ -138,3 +138,106 @@ def test_review_lists_alternatives_in_preview(tmp_path, capsys, mp3):
     _, _, _, _, results = an.analyze(e.cfg, enricher=e)
     assert results[0].status == "review"
     assert results[0].alternatives[0][1].album in {"Otro Disco", "Un Verano Sin Ti"}
+
+
+# --- Segunda prueba real: reediciones y años imposibles ---
+
+MBID = "0b9e7d3c-{}-4a8e-9c3e-00000000000{}"
+
+
+def mb_rel(n, title, kind="Album", secondary=(), count=None, date=None, status="Official"):
+    rel = {"id": MBID.format(str(n) * 4, n), "title": title, "status": status,
+           "release-group": {"primary-type": kind, "secondary-types": list(secondary)}}
+    if count:
+        rel["track-count"] = count
+    if date:
+        rel["date"] = date
+    return rel
+
+
+def mb_body(title, artist, ms, first, releases):
+    return {"recordings": [{"id": "rec", "title": title, "length": ms, "first-release-date": first,
+                            "artist-credit": [{"name": artist}], "releases": releases}]}
+
+
+def run_both(tmp_path, itunes, mb, **track_kw):
+    routes = {"itunes.apple.com": FakeResponse(body={"results": itunes}),
+              "musicbrainz.org": FakeResponse(body=mb),
+              "mzstatic.com": FakeResponse(body=image_bytes()),
+              "coverartarchive.org": FakeResponse(body=image_bytes())}
+    e, http = make_enricher(tmp_path, routes)
+    plan = Plan()
+    track_kw.setdefault("path", Path("in/x.mp3"))
+    [r] = e.enrich([Track(**track_kw)], plan)
+    return r, plan
+
+
+def test_reissue_and_single_lose_to_full_album():
+    from simply_music.matching import is_reissue, is_short_release
+    reissue = Candidate("i", "Gasolina", album="VERANO GASOLINA 2024", year="2004", track_count=4)
+    album = Candidate("i", "Gasolina", album="Barrio Fino", year="2004", track_count=21)
+    assert is_reissue(reissue) and is_short_release(reissue)
+    assert not is_reissue(album) and not is_short_release(album)
+    assert min([reissue, album], key=preference) is album
+    assert not is_reissue(Candidate("i", "x", album="1989", year="1989"))   # un disco llamado como su año
+
+
+def test_gasolina_reissue_is_replaced_by_original_album(tmp_path):
+    itunes = [itunes_result("Gasolina", "Daddy Yankee", "VERANO GASOLINA 2024", 192_000, year="2004", track=1),
+              itunes_result("Gasolina", "Daddy Yankee", "Barrio Fino (Bonus Track Version)", 192_000,
+                            year="2004", track=5)]
+    itunes[0]["trackCount"], itunes[1]["trackCount"] = 4, 22
+    mb = mb_body("Gasolina", "Daddy Yankee", 192_000, "2004-07-13", [
+        mb_rel(1, "Gasolina", kind="Single", count=2, date="2004-07-13"),
+        mb_rel(2, "Barrio Fino", count=21, date="2004-07-13")])
+    r, plan = run_both(tmp_path, itunes, mb, title=None, artist=None, norm_title="Gasolina",
+                       norm_artist="Daddy Yankee", duration_s=192)
+    assert r.status == "matched" and r.candidate.source == "itunes"
+    assert r.candidate.album == "Barrio Fino (Bonus Track Version)"
+    assert plan.actions[0].changes["track_no"] == [None, 5]
+
+
+def test_musicbrainz_original_used_when_itunes_lacks_it(tmp_path):
+    """El Cantante: iTunes solo tiene un disco con año 1969; la grabación es de 1978 ('Comedia')."""
+    itunes = [itunes_result("El Cantante", "Héctor Lavoe", "El Cantante de los Cantantes", 622_000,
+                            year="1969", track=2, genre="Música tropical")]
+    mb = mb_body("El Cantante", "Héctor Lavoe", 622_000, "1978", [
+        mb_rel(1, "Comedia", count=6, date="1978"),
+        mb_rel(2, "Lo Mejor de Héctor Lavoe", secondary=["Compilation"], count=14, date="1995")])
+    r, plan = run_both(tmp_path, itunes, mb, title="El Cantante", artist="Héctor Lavoe", duration_s=622)
+    assert r.status == "matched" and r.candidate.source == "musicbrainz"
+    assert "MusicBrainz" in r.message
+    ch = plan.actions[0].changes
+    assert ch["album"] == [None, "Comedia"] and ch["year"] == [None, "1978"]
+    assert ch["genre"] == [None, "Música tropical"]                     # el género se conserva de iTunes
+    assert "coverartarchive" in plan.actions[1].changes["source_url"]
+
+
+def test_impossible_year_goes_to_review_when_original_unknown(tmp_path):
+    itunes = [itunes_result("El Cantante", "Héctor Lavoe", "El Cantante de los Cantantes", 622_000, year="1969")]
+    mb = mb_body("El Cantante", "Héctor Lavoe", 622_000, "1978", [
+        mb_rel(1, "Salsa Hits", secondary=["Compilation"], date="1995")])
+    r, plan = run_both(tmp_path, itunes, mb, title="El Cantante", artist="Héctor Lavoe", duration_s=622)
+    assert r.status == "review" and "1978" in r.message and plan.actions == []
+
+
+def test_itunes_kept_when_musicbrainz_agrees(tmp_path):
+    itunes = [itunes_result("Despacito", "Luis Fonsi", "VIDA", 229_000, year="2017", track=9)]
+    itunes[0]["trackCount"] = 14
+    mb = mb_body("Despacito", "Luis Fonsi", 229_000, "2017", [mb_rel(1, "Vida", count=14, date="2019")])
+    r, plan = run_both(tmp_path, itunes, mb, title="Despacito", artist="Luis Fonsi", duration_s=229)
+    assert r.status == "matched" and r.candidate.source == "itunes" and r.candidate.album == "VIDA"
+
+
+def test_musicbrainz_down_keeps_itunes_result(tmp_path):
+    routes = {"itunes.apple.com": FakeResponse(body={"results": [
+                  itunes_result("Despacito", "Luis Fonsi", "VIDA", 229_000, year="2017")]}),
+              "musicbrainz.org": FakeResponse(503), "mzstatic.com": FakeResponse(body=image_bytes())}
+    e, _ = make_enricher(tmp_path, routes)
+    [r] = e.enrich([Track(Path("in/x.mp3"), title="Despacito", artist="Luis Fonsi", duration_s=229)], Plan())
+    assert r.status == "matched" and r.candidate.album == "VIDA"
+
+
+def test_musicbrainz_parses_release_kind_counts_and_first_year():
+    [c] = MusicBrainzProvider.parse(mb_body("x", "A", 1000, "1978-05-01", [mb_rel(1, "Disco", kind="EP", count=4)]))
+    assert (c.release_kind, c.track_count, c.first_year) == ("ep", 4, "1978")
