@@ -101,7 +101,7 @@ Lo esencial:
 |---|---|
 | `input_dir` | Carpeta con la música. Nunca se modifica |
 | `output_dir` | Destino de la biblioteca limpia. No puede estar dentro de `input_dir` ni contenerla |
-| `network.contact` | Tu email o URL real. Sin esto la app no se conecta (lo exige MusicBrainz) |
+| `network.contact` | Tu email o URL real. Sin esto la app no se conecta (lo exige MusicBrainz). Va en el User-Agent de cada consulta a iTunes, MusicBrainz y Cover Art Archive |
 | `network.offline` | `true` = solo usa la caché |
 | `cache.dir`, `cache.ttl_days` | Dónde se guarda la caché y cuántos días dura (no puede estar dentro de `input_dir`) |
 | `metadata.overwrite_fields` | Campos que se permite sobrescribir. Vacío = solo rellenar lo que falta |
@@ -155,7 +155,7 @@ nano config.local.yaml                            # input_dir: ~/simply-music-mu
 simply-music --output "$HOME/simply-music-salida" # simula
 ```
 
-Compara el resultado con `~/simply-music-muestra/ESPERADO.txt`. El procedimiento completo (aplicar, deshacer y después probar con copias de tus canciones) está en [docs/PRUEBA_REAL.md](docs/PRUEBA_REAL.md).
+Compara el resultado con `~/simply-music-muestra/ESPERADO.txt`. El procedimiento completo (aplicar, deshacer y después probar con copias de tus canciones) está en [docs/PRUEBA_REAL.md](docs/PRUEBA_REAL.md). Para organizar tu biblioteca completa, sigue la [guía paso a paso](docs/GUIA.md).
 
 ## Uso
 
@@ -348,8 +348,8 @@ La Fase 5 **no añade funciones nuevas**: su objetivo es que cualquier persona p
 
 1. **Validación con música real:** completar la lista de [Pendiente en Android/Termux](#3-pendiente-en-androidtermux) y anotar aquí los resultados reales.
 2. **Calibración con esos resultados:** si aparecen coincidencias incorrectas, corregir las reglas de elección de metadata, con una prueba automática por cada caso real, como en las Fases 3 y 4.
-3. **Guía de uso paso a paso** (`docs/GUIA.md`): desde instalar Termux de F-Droid y dar el permiso, hasta organizar la biblioteca completa, revisar el reporte, deshacer y desinstalar, con ejemplos de salida reales.
-4. **Paso de las copias de prueba a la biblioteca completa:** recomendaciones de espacio libre, tiempo, `termux-wake-lock` y cómo trabajar por partes.
+3. **Guía de uso paso a paso:** escrita en [docs/GUIA.md](docs/GUIA.md), con ejemplos de salida reales de la prueba con la muestra. Falta validar sus pasos 5–6 con música real en un teléfono.
+4. **Paso de las copias de prueba a la biblioteca completa:** incluido en la guía (espacio libre, tiempo, `termux-wake-lock` y trabajo por partes con sus limitaciones comprobadas). Pendiente de validar con una biblioteca real.
 5. **Ampliar la solución de problemas** con lo que aparezca en la validación.
 
 Fuera del alcance de la Fase 5 (ideas para más adelante, no planificadas): aprobar una por una las canciones en `review`, otros formatos (FLAC, M4A...), interfaz gráfica, identificación por huella acústica (AcoustID) y vaciado automático de la papelera.
