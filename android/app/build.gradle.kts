@@ -55,6 +55,9 @@ val copyEngine by tasks.registering(Sync::class) {
     into(layout.buildDirectory.dir("engine/simply_music"))
 }
 tasks.named("preBuild") { dependsOn(copyEngine) }
+tasks.matching { it.name.startsWith("merge") && it.name.endsWith("PythonSources") }.configureEach {
+    dependsOn(copyEngine)
+}
 
 chaquopy {
     defaultConfig {
