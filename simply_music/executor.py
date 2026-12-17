@@ -208,7 +208,8 @@ def undo(cfg: dict, run_id: str, apply: bool = False) -> list[tuple[str, str]]:
     created = [e for e in log.entries() if e.get("run") == run_id and e.get("status") == "ok"
                and e.get("op") in ("copy", "quarantine", "cover_jpg")]
     if not created:
-        raise ExecutionError(f"no hay archivos registrados para la corrida {run_id}")
+        raise ExecutionError(f"no hay archivos registrados para la corrida {run_id} en {log.path}. "
+                             "Si la corrida usó otra salida, añade --output CARPETA (la misma que usaste).")
     trash = out / TRASH_DIR / run_id
     protected = [cfg["input_dir"]]
     results = []

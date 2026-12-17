@@ -76,3 +76,16 @@ def test_protected_m4a_is_reported_not_copied(tmp_path, m4a):
     p.write_bytes(p.read_bytes().replace(b"mp4a", b"drms"))                     # códec protegido (iTunes DRM)
     tracks, errors = scan(tmp_path / "in")[:2]
     assert tracks == [] and "protegido" in errors[0][1]
+
+
+def test_undo_hint_names_the_output_and_wrong_output_is_explained(tmp_path, m4a, capsys):
+    """En el teléfono, 'undo' sin --output buscó en la salida de config.local.yaml y no encontró la corrida."""
+    from simply_music import cli
+    m4a(tmp_path / "in/Artista - Canción.m4a")
+    out = tmp_path / "salida prueba"
+    cli.main(["--input", str(tmp_path / "in"), "--output", str(out), "--offline", "--apply", "--yes"])
+    hint = next(line for line in capsys.readouterr().out.splitlines() if line.startswith("Para deshacer"))
+    assert f'--output "{out.resolve()}"' in hint
+    run_id = hint.split()[3]
+    assert cli.main(["undo", run_id, "--output", str(tmp_path / "otra")]) == 1
+    assert "--output" in capsys.readouterr().out

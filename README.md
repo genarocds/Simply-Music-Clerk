@@ -204,6 +204,8 @@ simply-music undo 20261216-221203                  # simula
 simply-music undo 20261216-221203 --apply          # mueve a la papelera (pide SI)
 ```
 
+Si la corrida usó `--output`, `runs` y `undo` necesitan **la misma** `--output`: el registro está dentro de esa carpeta. El aviso "Para deshacer" que sale al final de `--apply` ya trae el comando completo.
+
 Opciones de `simply-music`: `--input DIR`, `--output DIR`, `--config ARCHIVO`, `--offline` (solo caché), `--no-metadata` (solo organiza), `--dry-run` (simular; es lo predeterminado), `--apply`, `--yes` (sin confirmación), `--report ARCHIVO.csv`.
 `runs` acepta `--config` y `--output`; `undo` acepta `--config`, `--output`, `--apply` y `--yes`.
 
@@ -354,7 +356,8 @@ Nada de esto se puede comprobar desde Linux CI:
 
 - [ ] `python -m pytest -q` con la versión actual de `main` en el teléfono (en Linux: 168 passed y 1 skipped; en Android emulado: 162 con `main` anterior).
 - [x] Permiso de almacenamiento en el teléfono real del usuario: dado a mano ("Acceso a todos los archivos"); hizo falta cerrar y abrir Termux para ver los archivos.
-- [ ] Archivos **M4A reales** (AAC 64 kbps, sin etiquetas, nombres `Artista - Título.m4a`): las pruebas usan M4A sintéticos; falta la Parte B con copias de esos archivos en el teléfono.
+- [x] Archivos **M4A reales** en el teléfono (17-dic-2026, copias de 16 canciones AAC 64 kbps sin etiquetas, nombres `Artista - Título.m4a`): 16 leídas, 15 copias, 1 duplicado en cuarentena, 14 con etiquetas y carátula (`©alb`, `trkn`, `©day`, `covr` comprobados con mutagen), 1 para revisión (remix que solo existe en recopilatorios); md5 de las copias de entrada **sin cambios**. La simulación sirvió para calibrar: empates entre ediciones del mismo disco, y recopilatorios o sencillos de MusicBrainz que hacían parecer imposible el año de iTunes.
+- [ ] `undo --apply` sobre esa corrida en el teléfono (el primer intento falló porque faltó `--output`; ahora el aviso lo incluye).
 - [ ] Prueba con **copias** de 10–20 canciones reales, de simular a deshacer (Parte B de [docs/PRUEBA_REAL.md](docs/PRUEBA_REAL.md)).
 - [ ] Que los reproductores de música de Android vean la biblioteca y las carátulas en el almacenamiento compartido (la escritura ahí ya se comprobó en Android emulado; no había reproductor para probarlo).
 - [ ] Nombres de archivo con tildes y ñ guardados por otras apps de Android.

@@ -133,7 +133,7 @@ def organize(argv) -> int:
     for src, msg in s.errors[:10]:
         print(f"  error: {Path(src).name}: {msg}")
     print(f"Registro: {out / cfg['logging']['audit_log']}")
-    print(f"Para deshacer: simply-music undo {s.run_id} --apply")
+    print(f'Para deshacer: simply-music undo {s.run_id} --output "{out}" --apply')
     return 1 if s.errors else 0
 
 
