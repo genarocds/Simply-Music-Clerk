@@ -246,8 +246,8 @@ def test_musicbrainz_parses_release_kind_counts_and_first_year():
 def test_impossible_year_discarded_and_studio_album_chosen(tmp_path):
     """Tercera prueba real: iTunes también traía 'Comedia' (1978) y 'Greatest Hits' (1978)."""
     itunes = [itunes_result("El Cantante", "Héctor Lavoe", "El Cantante de los Cantantes", 622_000, year="1969"),
-              itunes_result("El Cantante", "Héctor Lavoe", "Greatest Hits", 640_000, year="1978"),
-              itunes_result("El Cantante", "Héctor Lavoe", "Comedia", 640_000, year="1978", track=3)]
+              itunes_result("El Cantante", "Héctor Lavoe", "Greatest Hits", 632_000, year="1978"),
+              itunes_result("El Cantante", "Héctor Lavoe", "Comedia", 632_000, year="1978", track=3)]
     mb = mb_body("El Cantante", "Héctor Lavoe", 622_000, "1978", [
         mb_rel(1, "Salsa Hits", secondary=["Compilation"], date="1995")])
     r, plan = run_both(tmp_path, itunes, mb, title="El Cantante", artist="Héctor Lavoe", duration_s=622)
