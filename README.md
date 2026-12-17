@@ -352,7 +352,7 @@ Android completo (aarch64) corriendo en el navegador con [wasmdroid](https://was
 
 Nada de esto se puede comprobar desde Linux CI:
 
-- [ ] `python -m pytest -q` con la versión actual de `main` en el teléfono (en Linux: 168 pruebas, 167 passed y 1 skipped; en Android emulado: 162 con `main` anterior).
+- [ ] `python -m pytest -q` con la versión actual de `main` en el teléfono (en Linux: 168 passed y 1 skipped; en Android emulado: 162 con `main` anterior).
 - [x] Permiso de almacenamiento en el teléfono real del usuario: dado a mano ("Acceso a todos los archivos"); hizo falta cerrar y abrir Termux para ver los archivos.
 - [ ] Archivos **M4A reales** (AAC 64 kbps, sin etiquetas, nombres `Artista - Título.m4a`): las pruebas usan M4A sintéticos; falta la Parte B con copias de esos archivos en el teléfono.
 - [ ] Prueba con **copias** de 10–20 canciones reales, de simular a deshacer (Parte B de [docs/PRUEBA_REAL.md](docs/PRUEBA_REAL.md)).
