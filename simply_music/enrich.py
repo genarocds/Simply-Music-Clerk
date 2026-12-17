@@ -2,10 +2,12 @@
 No escribe en ningún MP3. Los cambios se aplican en la Fase 4, sobre copias."""
 from __future__ import annotations
 
-from dataclasses import dataclass, field, replace
+import json
+from dataclasses import asdict, dataclass, field, fields, replace
+from pathlib import Path
 
 from .artwork import ArtworkError, ArtworkFetcher
-from .cache import JsonCache
+from .cache import JsonCache, atomic_write_bytes
 from .http import HttpClient, HttpError, OfflineError
 from .matching import (
     album_sim,
@@ -23,6 +25,41 @@ from .normalize import clean
 from .providers import Candidate, ITunesProvider, MusicBrainzProvider, Query
 
 FIELDS = ("title", "artist", "album", "album_artist", "year", "track_no", "genre")
+CHOICES_FILE = "simply_music_choices.json"   # en output_dir: lo que el usuario eligió al revisar
+CANDIDATE_FIELDS = {f.name for f in fields(Candidate)}
+
+
+def choice_key(cfg: dict, path: Path) -> str | None:
+    try:
+        return Path(path).resolve().relative_to(cfg["input_dir"]).as_posix()
+    except ValueError:   # fuera de input_dir: no hay elección posible
+        return None
+
+
+def load_choices(cfg: dict) -> dict:
+    p = cfg["output_dir"] / CHOICES_FILE
+    try:
+        data = json.loads(p.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return {}
+    except (OSError, ValueError) as err:
+        raise ValueError(f"no puedo leer tus elecciones ({p}): {err}") from err
+    return data if isinstance(data, dict) else {}
+
+
+def save_choice(cfg: dict, path: Path, choice: Candidate | str | None) -> None:
+    """choice: un resultado (ese disco), "keep" (dejarla sin disco) o None (volver a decidir automáticamente)."""
+    choices = load_choices(cfg)
+    key = choice_key(cfg, path)
+    if key is None:
+        raise ValueError(f"{path} no está dentro de la carpeta de música")
+    if choice is None:
+        choices.pop(key, None)
+    else:
+        choices[key] = {"keep": True} if choice == "keep" else asdict(choice)
+    cfg["output_dir"].mkdir(parents=True, exist_ok=True)
+    atomic_write_bytes(cfg["output_dir"] / CHOICES_FILE,
+                       json.dumps(choices, ensure_ascii=False, indent=1).encode("utf-8"))
 TRACK_FIELDS = ("title", "artist", "genre")   # no dependen de en qué disco salió la canción
 AMBIGUITY_GAP = 0.02
 SAME_ALBUM = 0.8
@@ -74,6 +111,7 @@ class Enricher:
         built = {"itunes": lambda: ITunesProvider(http, cache, m["itunes_country"]),
                  "musicbrainz": lambda: MusicBrainzProvider(http, cache)}
         self.providers = [built[name]() for name in m["providers"]]
+        self.choices = load_choices(cfg)
 
     @classmethod
     def from_config(cls, cfg: dict, http: HttpClient | None = None) -> Enricher:
@@ -197,6 +235,12 @@ class Enricher:
                            f"iTunes dice {r.candidate.year}, pero la grabación es de {first} según MusicBrainz")
 
     def match(self, t: Track) -> MatchResult:
+        choice = self.choices.get(choice_key(self.cfg, t.path)) if self.choices else None
+        if choice is not None:   # lo decidió el usuario en la pantalla de revisión
+            if choice.get("keep"):
+                return MatchResult(t, "skipped", message="sin disco: lo decidiste tú")
+            c = Candidate(**{k: v for k, v in choice.items() if k in CANDIDATE_FIELDS})
+            return MatchResult(t, "matched", 1.0, c, [], "disco elegido por ti")
         q = query_for(t, self.unknown)
         if not q.title:
             return MatchResult(t, "no_query", message="sin título ni nombre de archivo útil")

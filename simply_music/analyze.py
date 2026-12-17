@@ -21,8 +21,14 @@ def _say(msg: str) -> None:
     print("\r" + msg, end="", file=sys.stderr, flush=True)
 
 
-def analyze(cfg: dict, enricher: Enricher | None = None, progress: bool = False):
-    tracks, errors = scan(cfg["input_dir"], progress=(lambda n: _say(f"Escaneando... {n}")) if progress else None,
+def _print_progress(phase: str, i: int, n: int | None) -> None:
+    _say(f"Escaneando... {i}" if phase == "scan" else f"Buscando metadata {i}/{n}")
+
+
+def analyze(cfg: dict, enricher: Enricher | None = None, progress=False):
+    """progress: True imprime en la terminal; una función f(fase, i, total) lo recibe (la app)."""
+    report = progress if callable(progress) else _print_progress if progress else None
+    tracks, errors = scan(cfg["input_dir"], progress=(lambda n: report("scan", n, None)) if report else None,
                           exclude=cfg["exclude"])
     normalize_tracks(tracks, cfg)
     groups = find_duplicates(tracks, cfg)
@@ -31,8 +37,8 @@ def analyze(cfg: dict, enricher: Enricher | None = None, progress: bool = False)
         dups = {t.path for g in groups for t in g.duplicates}   # no gasta consultas en duplicados
         results = (enricher or Enricher.from_config(cfg)).enrich(
             tracks, plan, skip=dups,
-            progress=(lambda i, n: _say(f"Buscando metadata {i}/{n}")) if progress else None)
-    if progress:
+            progress=(lambda i, n: report("metadata", i, n)) if report else None)
+    if progress is True:
         print(file=sys.stderr)
     return tracks, errors, groups, plan, results
 
