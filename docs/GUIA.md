@@ -17,7 +17,7 @@ Esta guía sirve para usar Simply Music Clerk en Android (Termux) con tu bibliot
 
 - No modifica, mueve ni borra tu música original. Nunca.
 - No borra nada: deshacer mueve los archivos a una papelera.
-- No aplica cambios dudosos: los deja en el reporte para que los revises.
+- No aplica cambios dudosos: los deja en el reporte para que los revises. Única excepción: si dos discos distintos empatan, usa el primero de iTunes y lo anota en el reporte (columna `nota`, "empate entre discos").
 - Solo trabaja con **MP3** y **M4A** (AAC o ALAC). Otros formatos (FLAC, OGG, WMA) se ignoran.
 
 ## Qué necesitas

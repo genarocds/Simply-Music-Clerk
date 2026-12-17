@@ -240,12 +240,15 @@ simply-music-salida/
 
 1. Arma la búsqueda con título, artista, álbum, artista del álbum y duración (si faltan etiquetas, usa el nombre del archivo `Artista - Título.mp3`). **Sin artista no busca**: buscar solo por título trae canciones de otros artistas.
 2. Consulta iTunes. Solo si no hay un resultado seguro, consulta MusicBrainz (máx. 1 petición/seg).
-3. **¿Es la canción correcta?** Puntúa cada resultado: título 50 %, artista 30 %, duración 15 %, álbum 5 %. Ignora tildes, mayúsculas y "feat.". Topes: otro título u otro artista → máx. 0.50; diferencia de duración > 15 s (en vivo, remix) → máx. 0.60.
+3. **¿Es la canción correcta?** Puntúa cada resultado: título 50 %, artista 30 %, duración 15 %, álbum 5 %. Ignora tildes, mayúsculas, "feat." y etiquetas de remasterización ("(2019 Remaster)", "(Original Version)"). Topes: otro título u otro artista → máx. 0.50; diferencia de duración > 15 s (en vivo, remix) → máx. 0.60.
 4. **¿Es el disco correcto?** Una canción sale en varios discos, así que entre los resultados seguros:
    - Si tu MP3 ya tiene álbum, se busca ese disco. Si ningún resultado es de ese disco, solo se proponen título, artista y género; nada de año, pista ni carátula de otro disco.
-   - Si no tiene álbum, el orden de preferencia es: álbum de estudio antes que recopilatorio, de estudio antes que en vivo (salvo que la pista sea una versión en vivo, marcada como "(En Vivo)" o "- Live"), original antes que reedición (un nombre con otro año, como "VERANO GASOLINA 2024"), álbum completo antes que sencillo o EP (menos de 5 pistas), edición normal antes que Deluxe/Bonus y, por último, el más antiguo.
+   - Si no tiene álbum, el orden de preferencia es: álbum de estudio antes que recopilatorio, de estudio antes que en vivo (salvo que la pista sea una versión en vivo, marcada como "(En Vivo)" o "- Live"), álbum completo antes que sencillo o EP (menos de 5 pistas; aunque el álbum sea una remasterización), original antes que reedición (un nombre con otro año, como "VERANO GASOLINA 2024"), edición normal antes que Deluxe/Bonus y, por último, el más antiguo.
    - **Confirmación con MusicBrainz** (solo si el MP3 no trae álbum y el resultado viene de iTunes): se busca la primera edición oficial de esa grabación, sin contar las grabaciones en vivo. El disco elegido solo se cambia si MusicBrainz conoce uno **más antiguo**, o si el elegido es sospechoso (en vivo, reedición o con un año anterior a la grabación). Si iTunes tiene ese disco, se usa el de iTunes; si no, el de MusicBrainz, conservando el género de iTunes. Si MusicBrainz no responde, se queda lo de iTunes. Esto añade ~1 s por canción.
+   - Ediciones del mismo disco y año (13 o 18 pistas, mayúsculas distintas) no se consideran empate.
+   - **Empate entre discos distintos** con la misma preferencia ("Nevermind" y el recopilatorio "Nirvana"): se elige el primer resultado de iTunes y el reporte lo anota ("empate entre discos: ... (también: ...)"). En la biblioteca real del usuario, el primero era el original en los 9 casos.
    - Si el mejor resultado es un recopilatorio, va a revisión: su año y su álbum suelen estar mal.
+   - Año "imposible": solo cuenta si MusicBrainz tiene un disco de estudio o conoce una publicación claramente anterior a un recopilatorio; entonces vale la fecha más antigua conocida.
 5. Resultado:
    - `matched`: se propone el cambio.
    - `review`: confianza entre 0.60 y 0.85, solo hay recopilatorios, o dos discos igual de buenos con datos distintos. Se lista con las alternativas y nunca se aplica solo.

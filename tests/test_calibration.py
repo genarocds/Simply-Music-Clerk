@@ -130,8 +130,10 @@ def test_musicbrainz_marks_compilations():
 
 def test_review_lists_alternatives_in_preview(tmp_path, capsys, mp3):
     from simply_music import analyze as an
-    a = itunes_result("Tití Me Preguntó", "Bad Bunny", "Un Verano Sin Ti", 243_700, year="2022")
-    b = itunes_result("Tití Me Preguntó", "Bad Bunny", "Otro Disco", 243_700, year="2022")
+    a = itunes_result("Tití Me Preguntó", "Bad Bunny", "Un Verano Sin Ti", 243_700, year="2022",
+                      collection_artist="Various Artists")             # solo recopilatorios: sigue a revisión
+    b = itunes_result("Tití Me Preguntó", "Bad Bunny", "Otro Disco", 243_700, year="2022",
+                      collection_artist="Various Artists")
     mp3(tmp_path / "in/Bad Bunny - Tití Me Preguntó.mp3", seconds=243)
     e, _ = make_enricher(tmp_path, {"itunes.apple.com": FakeResponse(body={"results": [a, b]}), **MB_EMPTY})
     _, _, _, _, results = an.analyze(e.cfg, enricher=e)
@@ -363,9 +365,13 @@ def test_superhits_and_multi_album_bundles_are_compilations(tmp_path):
     assert r.status == "matched" and r.candidate.album == "Dookie"
 
 
-def test_two_different_albums_same_year_are_still_a_tie(tmp_path):
+def test_tie_between_different_albums_takes_itunes_first_and_says_so(tmp_path):
+    """Decisión del usuario (17-dic-2026): en sus 9 empates reales ('Nevermind' vs 'Nirvana', '14:59' vs
+    'Summer of Sugar Ray'...) el primer resultado de iTunes era el disco original."""
     r, plan = _match(tmp_path, [_it("Disco Uno", "1999", 3, 12), _it("Disco Dos", "1999", 5, 12)], "Song", "Band", 200)
-    assert r.status == "review" and "empatados" in r.message and plan.actions == []
+    assert r.status == "matched" and r.candidate.album == "Disco Uno"
+    assert "empate" in r.message and "Disco Dos" in r.message
+    assert plan.actions[0].changes["track_no"] == [None, 3]
 
 
 def _mb_compilations(title, artist, ms, items):
