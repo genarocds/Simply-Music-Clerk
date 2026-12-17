@@ -49,7 +49,7 @@ cd Simply-Music-Clerk
 pip install -r requirements.txt          # dependencias y pytest
 pip install .                            # crea el comando simply-music
 python -m pytest -q                      # debe terminar en "passed"
-cp config.yaml config.local.yaml         # tu configuración personal (ver Configuración)
+[ -e config.local.yaml ] || cp config.yaml config.local.yaml   # tu configuración personal; no pisa una que ya exista
 ```
 
 Requisitos: Python 3.10 o superior, `mutagen`, `requests`, `PyYAML` y `Pillow`. No necesita ffmpeg ni compilar nada.
