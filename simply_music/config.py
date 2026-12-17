@@ -10,6 +10,7 @@ DEFAULTS: dict = {
     "input_dir": "~/storage/shared/Music",
     "output_dir": "~/storage/shared/Music_Organizada",
     "dry_run": True,
+    "exclude": ["*Curator Message*"],   # nombres de archivo que no son canciones (mensajes de Pandora)
     "duplicates": {
         "exact": True, "similar": True, "duration_tolerance_s": 2,
         "keep_priority": ["bitrate", "size", "mtime", "path"],

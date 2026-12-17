@@ -271,6 +271,7 @@ simply-music-salida/
 - **Originales:** el escáner solo abre los archivos en modo lectura. `tagger.py`, que la Fase 4 usa para etiquetar las copias, resuelve enlaces y se niega a escribir dentro de `input_dir`, aunque reciba un enlace que apunte ahí. El ejecutor aplica la misma protección al destino de cada copia.
 - **Enlaces simbólicos:** no se siguen; ni carpetas ni archivos enlazados entran al análisis.
 - **Archivos especiales:** tuberías o dispositivos con nombre `.mp3` o `.m4a` se omiten, en vez de colgar la app.
+- **Archivos que no son canciones:** `exclude` en la configuración lista patrones de nombre que se ignoran (por defecto, los mensajes de Pandora `*Curator Message*`).
 - **Formatos:** `.mp3` y `.m4a` (AAC o ALAC). Un `.m4a` con otro códec o protegido (DRM) sale como ilegible y no se copia. La copia conserva la extensión del original; en M4A las etiquetas van en los átomos MP4 (`©nam`, `©ART`, `©alb`, `trkn`, `covr`...). El hash de duplicados mira solo el audio (la caja `mdat`), así que dos copias con etiquetas distintas siguen contando como duplicado exacto.
 - **Rutas:** artista, álbum y título pasan por `safe_path_part`. `..`, `/` y `\` nunca forman rutas fuera de la carpeta de salida.
 - **Carátulas:** máximo 10 MB descargados. Las dimensiones se revisan **antes** de decodificar: más de 4096×4096 se rechaza (protección contra "bombas de descompresión"). Los JPEG grandes se decodifican ya reducidos.

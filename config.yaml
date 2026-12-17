@@ -5,6 +5,8 @@
 input_dir: ~/storage/shared/Music                 # NUNCA se modifica (solo lectura para la app)
 output_dir: ~/storage/shared/Music_Organizada     # aquí se crea la biblioteca limpia (copias)
 dry_run: true                                     # siempre simula: solo se copia con --apply
+exclude:                                          # archivos que se ignoran (comodines, sin mayúsculas/minúsculas)
+  - "*Curator Message*"                           # mensajes de Pandora, no son canciones
 
 duplicates:
   exact: true                       # mismo hash SHA-256 del flujo de audio
