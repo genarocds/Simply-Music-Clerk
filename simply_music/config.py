@@ -75,7 +75,19 @@ def load_config(path: str | Path | None = None, **overrides) -> dict:
     cfg = copy.deepcopy(DEFAULTS)
     if path:
         with open(path, encoding="utf-8") as f:
-            _merge(cfg, yaml.safe_load(f) or {})
+            text = f.read()
+        if "<<<<<<<" in text or ">>>>>>>" in text:
+            raise ConfigError(f"{path} tiene marcas de conflicto de git (<<<<<<< / >>>>>>>). "
+                              "Resuélvelo o recupera el archivo con: git checkout HEAD -- config.yaml")
+        try:
+            data = yaml.safe_load(text) or {}
+        except yaml.YAMLError as e:
+            mark = getattr(e, "problem_mark", None)
+            where = f" (línea {mark.line + 1}, columna {mark.column + 1})" if mark else ""
+            raise ConfigError(f"{path} no es YAML válido{where}: {getattr(e, 'problem', e)}") from e
+        if not isinstance(data, dict):
+            raise ConfigError(f"{path} debe contener opciones (clave: valor)")
+        _merge(cfg, data)
     _merge(cfg, {k: v for k, v in overrides.items() if v is not None})
 
     cfg["input_dir"] = Path(cfg["input_dir"]).expanduser().resolve()

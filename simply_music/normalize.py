@@ -31,8 +31,12 @@ def title_key(title: str | None) -> str:
     return key(_FEAT_PAREN.sub("", clean(title)))
 
 
+_COLON = re.compile(r"\s*:\s*")
+
+
 def safe_path_part(text: str, max_len: int = 120) -> str:
-    out = _INVALID.sub("_", clean(text))[:max_len].rstrip(" .")
+    """Nombre válido en Android/SD. 'Disco: En vivo' -> 'Disco - En vivo' (los ':' no se permiten)."""
+    out = _INVALID.sub("_", _COLON.sub(" - ", clean(text)))[:max_len].rstrip(" .")
     return out or "_"
 
 
@@ -61,9 +65,11 @@ def guess_from_filename(stem: str) -> tuple[str | None, str]:
 
 
 def _best_variant(variants: Counter) -> str:
-    # Más frecuente; empate -> la que tiene tildes, luego más mayúsculas, luego orden alfabético.
+    # Más frecuente; empate -> la que tiene tildes, luego la que no está toda en MAYÚSCULAS ni toda en
+    # minúsculas ("Bad Bunny" antes que "BAD BUNNY" o "bad bunny"), luego más mayúsculas, luego alfabético.
     return min(variants, key=lambda v: (-variants[v],
                                         -sum(not c.isascii() for c in v),
+                                        v.isupper() or v.islower(),
                                         -sum(c.isupper() for c in v), v))
 
 

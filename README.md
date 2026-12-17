@@ -4,14 +4,14 @@ Organizador de bibliotecas MP3 pensado para Android (Termux): escanea, detecta d
 
 **Regla de oro:** `dry_run` activado por defecto; la carpeta original (`input_dir`) es de solo lectura para la app; los duplicados van a cuarentena, nunca se borran; las coincidencias dudosas nunca se aplican solas.
 
-> **Estado actual:** hasta la Fase 3 la app solo **analiza y propone**. Todavía no copia, mueve ni etiqueta archivos (eso llega en la Fase 4).
+> **Cómo trabaja:** nunca toca tu carpeta original. Por defecto solo **simula** y escribe un reporte; con `--apply` crea la biblioteca limpia como **copias** en `output_dir`, y todo se puede deshacer.
 
 ## Estado
 
 - [x] Fase 1: estructura, configuración (`config.yaml`) y modelo de datos
 - [x] Fase 2: escáner, normalizador de artistas y detección de duplicados
 - [x] Fase 3: metadata (iTunes / MusicBrainz), carátulas (Cover Art Archive), caché y protección de APIs; todo como **acciones propuestas**
-- [ ] Fase 4: organizador (copias en `output_dir`), cuarentena, registro de auditoría y CLI final
+- [x] Fase 4: organizador (copias en `output_dir`), cuarentena, registro de auditoría, deshacer, reporte CSV y comando final
 - [ ] Fase 5: guía completa de instalación y uso
 
 ## Módulos
@@ -31,6 +31,10 @@ Organizador de bibliotecas MP3 pensado para Android (Termux): escanea, detecta d
 | `enrich.py` | Busca coincidencias y deja cambios de etiquetas y carátula como acciones propuestas |
 | `tagger.py` | Escribe ID3/APIC/`cover.jpg` **solo fuera de `input_dir`** (lo usará la Fase 4 sobre copias) |
 | `analyze.py` | Vista previa de solo lectura: escaneo + duplicados + propuestas de metadata |
+| `organizer.py` | Decide la ruta de cada copia (plantilla de carpetas, sin choques de nombres, cuarentena) |
+| `executor.py` | Crea las copias, aplica etiquetas y carátulas, verifica el audio, registra y deshace |
+| `report.py` | Reporte CSV por pista (UTF-8 con BOM: se abre bien en Excel) |
+| `cli.py` | Comando `simply-music` (también `python -m simply_music`) |
 | `tools/make_sample_library.py` | Crea 15 MP3 sintéticos de prueba (no es parte de la app) |
 
 ## Cómo decide la Fase 3
@@ -40,8 +44,8 @@ Organizador de bibliotecas MP3 pensado para Android (Termux): escanea, detecta d
 3. **¿Es la canción correcta?** Puntúa cada resultado: título 50 %, artista 30 %, duración 15 %, álbum 5 %. Ignora tildes, mayúsculas y "feat.". Topes: otro título u otro artista → máx. 0.50; diferencia de duración > 15 s (en vivo, remix) → máx. 0.60.
 4. **¿Es el disco correcto?** Una canción sale en varios discos, así que entre los resultados seguros:
    - Si tu MP3 ya tiene álbum, se busca ese disco. Si ningún resultado es de ese disco, solo se proponen título, artista y género; nada de año, pista ni carátula de otro disco.
-   - Si no tiene álbum, el orden de preferencia es: álbum de estudio antes que recopilatorio, original antes que reedición (un nombre con otro año, como "VERANO GASOLINA 2024"), álbum completo antes que sencillo o EP (menos de 5 pistas), edición normal antes que Deluxe/Bonus y, por último, el más antiguo.
-   - **Confirmación con MusicBrainz** (solo si el MP3 no trae álbum): se busca la primera edición oficial de esa grabación. Si iTunes también la tiene, se usa la de iTunes; si no, se usa la de MusicBrainz, conservando el género de iTunes. Si iTunes da un año anterior a la primera publicación de la grabación, va a revisión. Si MusicBrainz no responde, se queda lo de iTunes. Esto añade ~1 s por canción.
+   - Si no tiene álbum, el orden de preferencia es: álbum de estudio antes que recopilatorio, de estudio antes que en vivo (salvo que la pista sea una versión en vivo), original antes que reedición (un nombre con otro año, como "VERANO GASOLINA 2024"), álbum completo antes que sencillo o EP (menos de 5 pistas), edición normal antes que Deluxe/Bonus y, por último, el más antiguo.
+   - **Confirmación con MusicBrainz** (solo si el MP3 no trae álbum): se busca la primera edición oficial de esa grabación (sin contar las grabaciones en vivo). Si iTunes también la tiene, se usa la de iTunes; si no, se usa la de MusicBrainz, conservando el género de iTunes. Si iTunes da un año anterior a la primera publicación de la grabación, va a revisión. Si MusicBrainz no responde, se queda lo de iTunes. Esto añade ~1 s por canción.
    - Si el mejor resultado es un recopilatorio, va a revisión: su año y su álbum suelen estar mal.
 5. Resultado:
    - `matched`: se propone el cambio.
@@ -121,9 +125,85 @@ python -m simply_music.analyze --config config-muestra.yaml
 
 Compara el resultado con `~/simply-music-muestra/ESPERADO.txt`. El procedimiento completo, incluida la prueba con copias de tus canciones, está en [docs/PRUEBA_REAL.md](docs/PRUEBA_REAL.md).
 
+## Uso (Fase 4)
+
+Instálalo una vez para tener el comando `simply-music` (o usa `python -m simply_music` sin instalar):
+
+```bash
+pip install .
+```
+
+**1. Simular (predeterminado).** No copia nada; muestra el resumen y escribe el reporte:
+
+```bash
+simply-music --config config.yaml
+```
+
+```
+Pistas leídas: 15 | ilegibles: 0 | grupos de duplicados: 3
+Biblioteca: 12 copias | cuarentena: 3 | omitidas: 0
+Metadata: 9 con etiquetas nuevas, 8 con carátula
+
+Ejemplos de cómo quedará:
+  Despacito.mp3  ->  Luis Fonsi/VIDA/09 - Despacito.mp3
+  ...
+Reporte: .../Music_Organizada/simply_music_report.csv
+SIMULACIÓN: no se copió nada. Revisa el reporte y, si te gusta, repite con --apply.
+```
+
+**2. Aplicar.** Comprueba el espacio libre y pide escribir `SI`:
+
+```bash
+simply-music --config config.yaml --apply
+```
+
+**3. Deshacer.** Nada se borra: lo creado se mueve a `_simply_music_papelera/` dentro de la salida.
+
+```bash
+simply-music runs --config config.yaml                    # lista las corridas
+simply-music undo 20261216-215117 --config config.yaml    # simula
+simply-music undo 20261216-215117 --config config.yaml --apply
+```
+
+Opciones: `--input` y `--output` (cambian las carpetas de la config), `--offline` (solo caché), `--no-metadata` (solo organiza), `--yes` (sin confirmación), `--report archivo.csv`.
+
+### Cómo queda la biblioteca
+
+```
+Music_Organizada/
+├── Bad Bunny/Un verano sin ti/04 - Tití Me Preguntó.mp3
+├── Bad Bunny/Un verano sin ti/cover.jpg
+├── Luis Fonsi/VIDA/09 - Despacito.mp3
+├── Artista Desconocido/Artista Desconocido - audio_0042.mp3
+├── _duplicates_quarantine/Titi me pregunto 128.mp3     ← duplicados (copias)
+├── simply_music_report.csv
+└── simply_music_audit.jsonl
+```
+
+- Plantillas en `layout` de la config. Sin número de pista se omite el `NN - `.
+- Las colaboraciones van a la carpeta del artista principal (`artists.collaborations: primary`).
+- Si dos canciones darían el mismo nombre (aunque solo cambien mayúsculas), la segunda queda como `... (2).mp3`. Nunca se sobrescribe un archivo existente.
+- Las canciones en `review` se copian **sin** las etiquetas dudosas; aparecen en el reporte para revisarlas.
+
+### Garantías al aplicar
+
+- El original **solo se lee**. Escribir dentro de `input_dir` está bloqueado en el código.
+- Cada copia se arma en un temporal: copia, `fsync`, etiquetas, carátula, **verificación de que el audio es idéntico al original** y solo entonces se coloca en su sitio. Si algo falla, el temporal se borra.
+- Volver a correr es seguro: lo ya copiado (mismo audio) se omite y continúa donde quedó, también tras una interrupción.
+- El registro `simply_music_audit.jsonl` guarda cada archivo creado con su SHA-256. `undo` solo mueve archivos que siguen idénticos: si editaste uno después, se deja.
+
 ## Configuración
 
-Todo está en `config.yaml`, comentado. Lo esencial:
+Todo está en `config.yaml`, comentado. **No edites ese archivo directamente:** cópialo a `config.local.yaml` y edita la copia.
+
+```bash
+cp config.yaml config.local.yaml
+nano config.local.yaml
+```
+
+`simply-music` usa `config.local.yaml` automáticamente si existe. Git lo ignora, así que un `git pull` o un cambio de rama nunca chocan con tus datos.
+
+Lo esencial:
 
 | Opción | Para qué |
 |---|---|
@@ -163,6 +243,8 @@ Todo está en `config.yaml`, comentado. Lo esencial:
 | No sale la ventana de permiso | Termux de Google Play. Instálalo desde F-Droid |
 | `No puedo leer la música: no existe la carpeta` | `input_dir` mal escrito. Comprueba con `ls ~/storage/shared/` |
 | `network.contact está vacío o es de ejemplo` | Pon tu email real en `config.yaml` o usa `--offline` |
+| `config.yaml ... marcas de conflicto de git` | Un `git stash pop` mezcló tus cambios con los nuevos. Recupera el archivo con `git checkout HEAD -- config.yaml` y pasa tus datos a `config.local.yaml` |
+| `no es YAML válido (línea N...)` | Error de escritura en la config, normalmente la sangría o un `:` de más en esa línea |
 | `pip` falla compilando Pillow | Corre `pkg install python-pillow` y vuelve a `pip install -r requirements.txt` |
 | Muchas pistas en `error` | Sin internet o servidor caído. Reintenta más tarde: lo bueno ya quedó en la caché |
 | Muy lento | iTunes permite ~20 consultas/min. La segunda vez usa la caché. Para que Android no lo pause, corre `termux-wake-lock` antes |
@@ -196,13 +278,15 @@ python -m pytest -q
 | Prueba | Resultado |
 |---|---|
 | `python -m pytest -q` en Termux (Fase 3) | 56/56 pasaron |
+| `python -m pytest -q` en Termux, rama `main` (Fases 1–3) | 123/123 pasaron |
+| Fase 4 en Termux con la muestra: `pip install .`, simulación, `--apply`, `undo` y nuevo `--apply` | 12 copias en carpetas Artista/Álbum correctas, 3 en cuarentena, 8 `cover.jpg`; `undo` movió los 22 archivos a la papelera; muestra original intacta |
 | Biblioteca sintética (`tools/make_sample_library.py`) con iTunes y MusicBrainz **reales** | 15 pistas, 3 grupos de duplicados, 9 `matched` (todas correctas, verificadas a mano), 3 `no_match`, 0 en revisión, ningún archivo modificado |
 
 ### 3. Pendiente en Android/Termux (lo debe hacer el usuario)
 
 Ninguna de estas cosas se puede comprobar desde Linux CI:
 
-- [ ] Volver a correr `python -m pytest -q` en Termux con la versión actual de esta rama.
+- [ ] Volver a correr `python -m pytest -q` en Termux con la versión actual de esta rama (incluye la Fase 4).
 - [ ] Permiso de almacenamiento: `termux-setup-storage` y `ls "$HOME/storage/shared/"`. Requiere Termux de F-Droid.
 - [ ] Prueba con **copias** de 10–20 canciones reales (Parte B de [docs/PRUEBA_REAL.md](docs/PRUEBA_REAL.md)), incluida la comprobación `md5sum` antes y después.
 - [ ] Nombres de archivo con tildes y ñ guardados por otras apps de Android.

@@ -7,7 +7,7 @@ from dataclasses import dataclass, field, replace
 from .artwork import ArtworkError, ArtworkFetcher
 from .cache import JsonCache
 from .http import HttpClient, HttpError, OfflineError
-from .matching import album_sim, is_compilation, preference, score
+from .matching import album_sim, is_compilation, is_live, is_reissue, preference, score, wants_live
 from .models import Action, ActionType, Plan, Track
 from .normalize import clean
 from .providers import Candidate, ITunesProvider, MusicBrainzProvider, Query
@@ -89,7 +89,8 @@ class Enricher:
             else:
                 track_only = True
         near = [(s, c) for s, c in sure if s >= sure[0][0] - AMBIGUITY_GAP]
-        near.sort(key=lambda x: (preference(x[1]), -x[0]))
+        live_ok = wants_live(t.title or t.norm_title)
+        near.sort(key=lambda x: (preference(x[1], live_ok), -x[0]))
         best_score, best = near[0]
         others = [x for x in ranked if x[1] is not best][:3]
         fields = TRACK_FIELDS if track_only else FIELDS
@@ -98,7 +99,7 @@ class Enricher:
             return MatchResult(t, "review", best_score, best, others,
                                "solo aparece en recopilatorios: álbum y año dudosos")
         mine = propose_tags(t, best, self.overwrite, fields)
-        if any(preference(c) == preference(best) and propose_tags(t, c, self.overwrite, fields) != mine
+        if any(preference(c, live_ok) == preference(best, live_ok) and propose_tags(t, c, self.overwrite, fields) != mine
                for _, c in near[1:]):
             return MatchResult(t, "review", best_score, best, others, "resultados empatados con datos distintos")
         msg = "el disco no coincide con tu etiqueta de álbum: solo título, artista y género" if track_only else ""
@@ -115,19 +116,35 @@ class Enricher:
             found = mb.search(q)
         except (OfflineError, HttpError):
             return r   # sin confirmación se queda lo de iTunes, que ya pasó todos los filtros
-        sure = [c for c in found if score(q, c, self.separators) >= self.min_score]
+        live_ok = wants_live(t.title or t.norm_title)
+        # Una grabación en vivo tiene su propia fecha: no sirve para confirmar la de estudio.
+        sure = [c for c in found if score(q, c, self.separators) >= self.min_score and (live_ok or not is_live(c))]
         if not sure:
             return r
-        original = min(sure, key=preference)
+
+        def pref(c):
+            return preference(c, live_ok)
+
+        original = min(sure, key=pref)
         years = [int(c.first_year) for c in sure if (c.first_year or "").isdigit()]
         first = min(years) if years else None
 
-        if not is_compilation(original):
+        def impossible(c: Candidate) -> bool:   # publicado antes de que existiera la grabación
+            return bool(first and (c.year or "").isdigit() and int(c.year) < first - 1)
+
+        def year(c: Candidate) -> int:
+            return int(c.year) if (c.year or "").isdigit() else 9999
+
+        # Solo se cambia lo que eligió iTunes si MusicBrainz conoce un disco MÁS ANTIGUO o si lo elegido es
+        # sospechoso. Sin esto, una búsqueda de MusicBrainz que no trae el original (solo devuelve unas pocas
+        # ediciones) cambiaba 'Más' (1997) por un disco en vivo de 2015.
+        suspect = (is_live(r.candidate) and not live_ok) or is_reissue(r.candidate) or impossible(r.candidate)
+        if not is_compilation(original) and (suspect or year(original) < year(r.candidate)):
             same = [(s, c) for s, c in ranked
                     if s >= self.min_score and c.source != "musicbrainz"
                     and album_sim(c.album, original.album) >= SAME_ALBUM]
             if same:   # iTunes también tiene el disco original: se usa (trae género y carátula buena)
-                s, c = min(same, key=lambda x: (preference(x[1]), -x[0]))
+                s, c = min(same, key=lambda x: (pref(x[1]), -x[0]))
                 if c is r.candidate:
                     return r
                 return MatchResult(t, "matched", s, c, [x for x in ranked if x[1] is not c][:3],
@@ -138,15 +155,12 @@ class Enricher:
                 return MatchResult(t, "matched", score(q, c, self.separators), c,
                                    [(r.score, r.candidate)] + r.alternatives[:2],
                                    f"iTunes proponía '{r.candidate.album}'; MusicBrainz indica el original")
-        def impossible(c: Candidate) -> bool:   # publicado antes de que existiera la grabación
-            return bool(first and (c.year or "").isdigit() and int(c.year) < first - 1)
-
         if not impossible(r.candidate):
             return r
         valid = [(s, c) for s, c in ranked
                  if s >= self.min_score and c.source != "musicbrainz" and not impossible(c)]
         if valid:
-            s, c = min(valid, key=lambda x: (preference(x[1]), -x[0]))
+            s, c = min(valid, key=lambda x: (pref(x[1]), -x[0]))
             if not is_compilation(c):
                 return MatchResult(t, "matched", s, c, [x for x in ranked if x[1] is not c][:3],
                                    f"descartado '{r.candidate.album}' ({r.candidate.year}): "

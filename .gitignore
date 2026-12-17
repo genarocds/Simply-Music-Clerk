@@ -5,3 +5,6 @@ __pycache__/
 simply_music_audit.jsonl
 simply_music_report.csv
 .ruff_cache/
+build/
+*.egg-info/
+config.local.yaml

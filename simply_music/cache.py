@@ -9,6 +9,12 @@ from pathlib import Path
 from typing import Any
 
 
+def _umask() -> int:
+    current = os.umask(0)
+    os.umask(current)
+    return current
+
+
 def atomic_write_bytes(path: str | Path, data: bytes) -> None:
     """Escribe en un temporal del mismo directorio y lo cambia de golpe: si la app se corta
     (Android mata Termux, se va la batería) queda el archivo viejo o el nuevo, nunca uno a medias."""
@@ -16,6 +22,7 @@ def atomic_write_bytes(path: str | Path, data: bytes) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     fd, tmp = tempfile.mkstemp(dir=path.parent, prefix="." + path.name + ".", suffix=".tmp")
     try:
+        os.chmod(tmp, 0o666 & ~_umask())   # mkstemp crea 0600; el archivo final lleva permisos normales
         with os.fdopen(fd, "wb") as f:
             f.write(data)
             f.flush()

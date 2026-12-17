@@ -41,3 +41,10 @@ def test_track_missing_and_plan_summary():
     plan.add(Action(ActionType.QUARANTINE, Path("y.mp3"), reason="dup"))
     assert plan.summary() == {"copy": 1, "quarantine": 1}
     assert plan.actions[0].to_log()["type"] == "copy"
+
+
+def test_non_mapping_yaml_is_rejected(tmp_path):
+    p = tmp_path / "c.yaml"
+    p.write_text("- solo\n- una lista\n")
+    with pytest.raises(ConfigError):
+        load_config(p, input_dir=tmp_path / "in", output_dir=tmp_path / "out")
