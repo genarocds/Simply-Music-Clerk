@@ -186,7 +186,7 @@
     <div class="card"><div class="label">Carpeta actual</div><div class="path" id="pk-path"></div>
       <div class="small muted" id="pk-info"></div></div>
     <div class="list" id="pk-dirs"></div>
-    <div class="actions"><button class="primary" id="pk-use">Usar esta carpeta</button></div>
+    <div class="actions"><button id="pk-new">Nueva carpeta</button><button class="primary" id="pk-use">Usar esta carpeta</button></div>
   </section>
 </main>
 
@@ -222,7 +222,8 @@ function show(name, push = true) {
   window.scrollTo(0, 0);
 }
 window.onBack = () => {
-  if (screen === "work" || screen === "home") return false;
+  if (screen === "work") return true;          // no se sale a mitad de una tarea
+  if (screen === "home") return false;
   if (screen === "done") { goHome(); return true; }
   show(stack.pop() || "home", false);
   return true;
@@ -419,6 +420,7 @@ async function undoRun(run) {
 let pickTarget = null, pickPath = null;
 function openPicker(target) {
   pickTarget = target;
+  $("pk-new").hidden = target !== "output";      // la música ya existe; la biblioteca nueva puede crearse
   show("picker");
   browse(settings[target] && api("list_dirs", settings[target]).error ? ROOT : settings[target] || ROOT);
 }
@@ -433,6 +435,13 @@ function browse(path) {
 }
 $("pick-in").onclick = () => openPicker("input");
 $("pick-out").onclick = () => openPicker("output");
+$("pk-new").onclick = () => {
+  const name = (prompt("Nombre de la carpeta nueva (se crea al copiar):", "Prueba App") || "").trim();
+  if (!name) return;
+  if (/[\/\\]|^\.\.?$/.test(name)) return alert("El nombre no puede llevar / ni ser . o ..");
+  settings = api("save_settings", JSON.stringify({ [pickTarget]: pickPath + "/" + name }));
+  onBack(); refreshHome();
+};
 $("pk-use").onclick = () => {
   settings = api("save_settings", JSON.stringify({ [pickTarget]: pickPath }));
   onBack(); refreshHome();
@@ -440,7 +449,7 @@ $("pk-use").onclick = () => {
 
 // ---------- Imitación para el navegador (solo vista previa; en el teléfono manda Android) ----------
 function mockBridge() {
-  let st = { input: ROOT + "/Music", output: ROOT + "/Música Organizada", contact: "" }, polls = 0;
+  let st = { input: ROOT + "/Music", output: ROOT + "/Música Organizada", contact: "" }, polls = 0, kind = null;
   const rows = [
     { file: "a", name: "Nirvana - Smells Like Teen Spirit.m4a", action: "copiar", metadata: "matched", cover: true,
       destination: "Nirvana/Nevermind/01 - Smells Like Teen Spirit.m4a",
@@ -456,8 +465,8 @@ function mockBridge() {
   ];
   const R = {
     get_settings: () => st, save_settings: (v) => (st = { ...st, ...JSON.parse(v) }),
-    simulate: () => ((polls = 0), { ok: true }), apply: () => ((polls = 0), { ok: true }),
-    status: () => (++polls < 4 ? { state: "running", phase: "metadata", done: polls * 17, total: 69 } :
+    simulate: () => ((polls = 0), (kind = "simulate"), { ok: true }), apply: () => ((polls = 0), (kind = "apply"), { ok: true }),
+    status: () => (!kind ? { state: "idle" } : ++polls < 4 ? { state: "running", kind, phase: "metadata", done: polls * 17, total: 69 } :
       { state: "done", result: { summary: { read: 69, unreadable: 1, duplicate_groups: 0, copy: 69, quarantine: 0, tagged: 64, covers: 62, review: 5, output: st.output }, rows,
         run_id: "20261217-185629", counts: { copy: 69, cover_jpg: 58 }, errors: [], created: [] } }),
     choose: () => ({ ok: true }), runs: () => [{ run: "20261217-185629", files: 127, undone: false }],
@@ -469,6 +478,9 @@ function mockBridge() {
 }
 
 refreshHome();
+// Si la app se cerró con una tarea en marcha, se vuelve a su pantalla de progreso
+const running = api("status");
+if (running.state === "running") runJob(running.kind, { ok: true }, running.kind === "apply" ? showDone : showResult);
 </script>
 </body>
 </html>
