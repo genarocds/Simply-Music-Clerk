@@ -308,3 +308,103 @@ def test_musicbrainz_never_swaps_to_a_newer_album(tmp_path):
     r, plan = run_both(tmp_path, itunes, mb, title="Corazon Partio", artist="Alejandro Sanz", duration_s=345)
     assert r.status == "matched" and r.candidate.album == "Más (Bonus Version)"
     assert plan.actions[0].changes["year"] == [None, "1997"]
+
+
+# ---------- Calibración con la música real del usuario (M4A sin etiquetas, 17-dic-2026) ----------
+
+def _routes(itunes):
+    return {"itunes.apple.com": FakeResponse(body={"results": itunes}),
+            "musicbrainz.org": FakeResponse(body={"recordings": []}),
+            "mzstatic.com": FakeResponse(body=image_bytes())}
+
+
+def _match(tmp_path, itunes, title, artist, secs):
+    e, _ = make_enricher(tmp_path, _routes(itunes))
+    plan = Plan()
+    [r] = e.enrich([Track(Path("in/x.m4a"), norm_title=title, norm_artist=artist, duration_s=secs)], plan)
+    return r, plan
+
+
+def _it(album, year, track, count, genre="Rock", title="Song", artist="Band", ms=200_000, various=False):
+    r = itunes_result(title, artist, album, ms, year=year, track=track, genre=genre,
+                      collection_artist="Various Artists" if various else None)
+    r["trackCount"] = count
+    return r
+
+
+def test_same_album_in_two_editions_is_not_a_tie(tmp_path):
+    """No Rain: dos ediciones del mismo disco y año (13 y 18 pistas), solo cambia el género."""
+    r, plan = _match(tmp_path, [_it("Blind Melon", "1992", 7, 13, "Adult Alternative"),
+                                _it("Throwback Tunes: 90s", "1992", 1, 20, various=True),
+                                _it("Blind Melon", "1992", 7, 18)], "Song", "Band", 200)
+    assert r.status == "matched" and r.candidate.album == "Blind Melon" and r.candidate.genre == "Adult Alternative"
+    assert plan.actions[0].changes["track_no"] == [None, 7]
+
+
+def test_album_name_casing_and_edition_track_numbers_are_not_a_tie(tmp_path):
+    """Mr. Jones ('August and' / 'August And') y Coolio (pista 3/17 y 2/14 del mismo disco)."""
+    r, _ = _match(tmp_path, [_it("August and Everything After", "1993", 3, 11),
+                             _it("Films About Ghosts: The Best Of...", "1993", 7, 17),
+                             _it("August And Everything After", "1993", 3, 17),
+                             _it("Counting Crows: The Collection", "1993", 3, 11)], "Song", "Band", 200)
+    assert r.status == "matched" and r.candidate.album == "August and Everything After"
+    r, _ = _match(tmp_path / "b", [_it("Gangsta's Paradise", "1995", 3, 17),
+                                   _it("Gangsta's Paradise", "1995", 2, 14),
+                                   _it("Greatest Hits", "1995", 1, 10)], "Song", "Band", 200)
+    assert r.status == "matched" and r.candidate.track_no == 3
+
+
+def test_superhits_and_multi_album_bundles_are_compilations(tmp_path):
+    assert is_compilation(Candidate("i", "x", album="International Superhits!"))
+    assert is_compilation(Candidate("i", "x", album="Enema of the State / Take Off Your Pants and Jacket / Blink-182"))
+    assert not is_compilation(Candidate("i", "x", album="AC/DC Live"))           # '/' sin espacios no es un paquete
+    r, _ = _match(tmp_path, [_it("Dookie", "1994", 7, 15), _it("Dookie", "1994", 7, 0),
+                             _it("International Superhits!", "1994", 5, 21)], "Song", "Band", 200)
+    assert r.status == "matched" and r.candidate.album == "Dookie"
+
+
+def test_two_different_albums_same_year_are_still_a_tie(tmp_path):
+    r, plan = _match(tmp_path, [_it("Disco Uno", "1999", 3, 12), _it("Disco Dos", "1999", 5, 12)], "Song", "Band", 200)
+    assert r.status == "review" and "empatados" in r.message and plan.actions == []
+
+
+def _mb_compilations(title, artist, ms, items):
+    """Cada recopilatorio con su propia grabación y 'primera publicación' = su propio año (así lo devolvió MusicBrainz)."""
+    return {"recordings": [{"id": f"rec{i}", "title": title, "length": ms, "first-release-date": first,
+                            "artist-credit": [{"name": artist}],
+                            "releases": [mb_rel(i, album, secondary=["Compilation"], date=date)]}
+                           for i, (album, date, first) in enumerate(items, 1)]}
+
+
+def test_compilation_only_musicbrainz_does_not_make_itunes_year_impossible(tmp_path):
+    """Killing Me Softly: MusicBrainz solo trajo recopilatorios de 2012-2020; 'The Score' (1996) es correcto."""
+    itunes = [itunes_result("Killing Me Softly With His Song", "Fugees", "The Score", 298_000, year="1996", track=8)]
+    mb = _mb_compilations("Killing Me Softly With His Song", "Fugees", 299_000, [
+        ("Bravo Hits 90's", "2018", "2018"), ("The Classic R&B Collection", "2017", "2017"),
+        ("Ministry of Sound: 90s Baby", "2018", "2017")])
+    r, plan = run_both(tmp_path, itunes, mb, norm_title="Killing Me Softly With His Song", norm_artist="Fugees",
+                       duration_s=298)
+    assert r.status == "matched" and r.candidate.album == "The Score"
+    assert plan.actions[0].changes["year"] == [None, "1996"]
+
+
+def test_compilation_dated_after_its_recording_still_proves_the_year(tmp_path):
+    """Si MusicBrainz sabe que la grabación es anterior al recopilatorio (1978 vs 1995), sí es evidencia."""
+    itunes = [itunes_result("El Cantante", "Héctor Lavoe", "El Cantante de los Cantantes", 622_000, year="1969")]
+    mb = _mb_compilations("El Cantante", "Héctor Lavoe", 622_000, [("Salsa Hits", "1995", "1978")])
+    r, _ = run_both(tmp_path, itunes, mb, title="El Cantante", artist="Héctor Lavoe", duration_s=622)
+    assert r.status == "review" and "1978" in r.message
+
+
+def test_later_single_does_not_replace_the_album(tmp_path):
+    """Butterfly: iTunes da 'The Gift of Game' (1999); MusicBrainz trae recopilatorios y el sencillo 'Drowning'
+    (2002, pista 3 de 3). El sencillo no prueba que 1999 sea imposible ni reemplaza al álbum."""
+    itunes = [itunes_result("Butterfly", "Crazy Town", "The Gift of Game", 216_733, year="1999", track=6)]
+    itunes[0]["trackCount"] = 14
+    mb = _mb_compilations("Butterfly", "Crazy Town", 216_000, [("I Love the 90s", "2011", "2011")])
+    mb["recordings"].append({"id": "single", "title": "Butterfly", "length": 215_640, "first-release-date": "2002",
+                             "artist-credit": [{"name": "Crazy Town"}],
+                             "releases": [mb_rel(9, "Drowning", kind="Single", count=3, date="2002")]})
+    r, plan = run_both(tmp_path, itunes, mb, norm_title="Butterfly", norm_artist="Crazy Town", duration_s=217)
+    assert r.status == "matched" and r.candidate.album == "The Gift of Game"
+    assert plan.actions[0].changes["year"] == [None, "1999"]

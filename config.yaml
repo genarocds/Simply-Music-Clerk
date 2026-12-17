@@ -22,7 +22,7 @@ artists:
     "badbunny": "Bad Bunny"
     "Earth, Wind & Fire": "Earth, Wind & Fire"
 
-layout:
+layout:                             # la extensión final es la del original (.mp3 o .m4a)
   with_album: "{artist}/{album}/{track:02d} - {title}.mp3"
   without_album: "{artist}/{artist} - {title}.mp3"
   unknown_artist: "Artista Desconocido"
@@ -55,7 +55,7 @@ artwork:
   max_px: 1000                      # se reduce si es más grande
   min_px: 300                       # se rechaza si es más pequeña
   max_bytes: 10000000               # 10 MB máximo por descarga
-  embed: true                       # etiqueta APIC en el MP3 (sobre la copia)
+  embed: true                       # carátula dentro del archivo (APIC en MP3, covr en M4A), sobre la copia
   save_cover_jpg: true              # cover.jpg en la carpeta del álbum
   replace_existing: false           # true = reemplaza carátulas ya incrustadas
 

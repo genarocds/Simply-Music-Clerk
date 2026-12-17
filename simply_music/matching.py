@@ -66,7 +66,7 @@ _EDITION = re.compile(r"\s*[(\[][^)\]]*\b(deluxe|bonus|remaster(ed)?|edition|edi
 _SINGLE = re.compile(r"\s+-\s+(single|ep)\s*$", re.I)
 _COMPILATION = re.compile(
     r"\b(greatest hits|grandes [eé]xitos|[eé]xitos|best of|lo mejor de|essentials?|collection|"
-    r"colecci[oó]n|antolog[ií]a|compilation|recopilaci[oó]n|presents|vol\.?\s*\d+|hits|"
+    r"colecci[oó]n|antolog[ií]a|compilation|recopilaci[oó]n|presents|vol\.?\s*\d+|(super|mega)?hits|"
     r"the very best|mix)\b", re.I)
 
 
@@ -116,7 +116,8 @@ def wants_live(title: str | None) -> bool:
 
 
 def is_compilation(c: Candidate) -> bool:
-    return c.compilation or bool(_COMPILATION.search(c.album or ""))
+    # " / " une varios discos en un paquete ("Enema of the State / Take Off Your Pants and Jacket")
+    return c.compilation or bool(_COMPILATION.search(c.album or "")) or " / " in (c.album or "")
 
 
 def preference(c: Candidate, live_ok: bool = False) -> tuple:

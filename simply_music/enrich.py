@@ -7,7 +7,7 @@ from dataclasses import dataclass, field, replace
 from .artwork import ArtworkError, ArtworkFetcher
 from .cache import JsonCache
 from .http import HttpClient, HttpError, OfflineError
-from .matching import album_sim, is_compilation, is_live, is_reissue, preference, score, wants_live
+from .matching import album_sim, is_compilation, is_live, is_reissue, is_short_release, preference, score, wants_live
 from .models import Action, ActionType, Plan, Track
 from .normalize import clean
 from .providers import Candidate, ITunesProvider, MusicBrainzProvider, Query
@@ -99,8 +99,12 @@ class Enricher:
             return MatchResult(t, "review", best_score, best, others,
                                "solo aparece en recopilatorios: álbum y año dudosos")
         mine = propose_tags(t, best, self.overwrite, fields)
-        if any(preference(c, live_ok) == preference(best, live_ok) and propose_tags(t, c, self.overwrite, fields) != mine
-               for _, c in near[1:]):
+
+        def same_disc(c: Candidate) -> bool:   # otra edición del mismo disco y año: pista o género no importan
+            return c.year == best.year and album_sim(c.album, best.album) >= SAME_ALBUM
+
+        if any(preference(c, live_ok) == preference(best, live_ok) and not same_disc(c)
+               and propose_tags(t, c, self.overwrite, fields) != mine for _, c in near[1:]):
             return MatchResult(t, "review", best_score, best, others, "resultados empatados con datos distintos")
         msg = "el disco no coincide con tu etiqueta de álbum: solo título, artista y género" if track_only else ""
         return MatchResult(t, "matched", best_score, best, others, msg, track_only)
@@ -126,7 +130,14 @@ class Enricher:
             return preference(c, live_ok)
 
         original = min(sure, key=pref)
-        years = [int(c.first_year) for c in sure if (c.first_year or "").isdigit()]
+        def proves_year(c: Candidate) -> bool:
+            # Un recopilatorio o un sencillo suele ser su propia "grabación" con su propia fecha (Bravo Hits 2018,
+            # el sencillo 'Drowning' 2002): solo cuenta si MusicBrainz sabe de una publicación claramente anterior.
+            if not is_compilation(c) and not is_short_release(c):
+                return True
+            return (c.year or "").isdigit() and int(c.first_year) < int(c.year) - 1
+
+        years = [int(c.first_year) for c in sure if (c.first_year or "").isdigit() and proves_year(c)]
         first = min(years) if years else None
 
         def impossible(c: Candidate) -> bool:   # publicado antes de que existiera la grabación
@@ -139,7 +150,7 @@ class Enricher:
         # sospechoso. Sin esto, una búsqueda de MusicBrainz que no trae el original (solo devuelve unas pocas
         # ediciones) cambiaba 'Más' (1997) por un disco en vivo de 2015.
         suspect = (is_live(r.candidate) and not live_ok) or is_reissue(r.candidate) or impossible(r.candidate)
-        if not is_compilation(original) and (suspect or year(original) < year(r.candidate)):
+        if not is_compilation(original) and not is_short_release(original) and (suspect or year(original) < year(r.candidate)):
             same = [(s, c) for s, c in ranked
                     if s >= self.min_score and c.source != "musicbrainz"
                     and album_sim(c.album, original.album) >= SAME_ALBUM]
