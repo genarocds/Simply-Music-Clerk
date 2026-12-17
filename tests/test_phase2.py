@@ -45,7 +45,8 @@ def test_text_helpers():
     assert clean("  Bad   Bunny ") == "Bad Bunny"
     assert key("Héctor  LAVOE!") == key("hector lavoe") == "hector lavoe"
     assert title_key("Tití Me Preguntó (feat. Alguien)") == title_key("titi me pregunto")
-    assert safe_path_part('AC/DC: "Live"? ') == "AC_DC_ _Live__"
+    assert safe_path_part('AC/DC: "Live"? ') == "AC_DC - _Live__"
+    assert safe_path_part("El tren de los momentos: En vivo") == "El tren de los momentos - En vivo"
     assert safe_path_part("...") == "_"
 
 

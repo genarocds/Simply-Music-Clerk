@@ -31,8 +31,12 @@ def title_key(title: str | None) -> str:
     return key(_FEAT_PAREN.sub("", clean(title)))
 
 
+_COLON = re.compile(r"\s*:\s*")
+
+
 def safe_path_part(text: str, max_len: int = 120) -> str:
-    out = _INVALID.sub("_", clean(text))[:max_len].rstrip(" .")
+    """Nombre válido en Android/SD. 'Disco: En vivo' -> 'Disco - En vivo' (los ':' no se permiten)."""
+    out = _INVALID.sub("_", _COLON.sub(" - ", clean(text)))[:max_len].rstrip(" .")
     return out or "_"
 
 

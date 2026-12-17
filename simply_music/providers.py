@@ -43,6 +43,7 @@ class Candidate:
     track_count: int | None = None   # pistas del disco: un sencillo o EP tiene pocas
     release_kind: str | None = None  # album | single | ep (MusicBrainz)
     first_year: str | None = None    # primera publicación de la GRABACIÓN (MusicBrainz)
+    live: bool = False               # el proveedor lo marca como disco en vivo
 
 
 _FIELDS = {f.name for f in fields(Candidate)}
@@ -215,6 +216,7 @@ class MusicBrainzProvider(_Provider):
                 compilation="Compilation" in (group.get("secondary-types") or [])
                             or key(album_artist) in VARIOUS_ARTISTS,
                 track_count=_int(rel.get("track-count")),
+                live="Live" in (group.get("secondary-types") or []),
                 release_kind=str(group.get("primary-type") or "").lower() or None,
                 first_year=str(rec.get("first-release-date") or "")[:4] or None,
             ))

@@ -261,3 +261,35 @@ def test_impossible_year_with_only_compilations_left_goes_to_review(tmp_path):
         mb_rel(1, "Salsa Hits", secondary=["Compilation"], date="1995")])
     r, plan = run_both(tmp_path, itunes, mb, title="El Cantante", artist="Héctor Lavoe", duration_s=622)
     assert r.status == "review" and plan.actions == []
+
+
+# --- Cuarta prueba real: disco en vivo elegido como original ---
+
+def test_live_album_is_not_taken_as_original(tmp_path):
+    """Corazón Partío iba a 'El tren de los momentos: En vivo desde Buenos Aires' en vez de 'Más'."""
+    itunes = [itunes_result("Corazón Partío", "Alejandro Sanz", "Más (Bonus Version)", 345_000, year="1997", track=3),
+              itunes_result("Corazón Partío", "Alejandro Sanz", "El tren de los momentos: En vivo desde Buenos Aires",
+                            345_000, year="2007", track=8)]
+    mb = mb_body("Corazón Partío", "Alejandro Sanz", 345_000, "2007", [
+        mb_rel(1, "El tren de los momentos: En vivo desde Buenos Aires", secondary=["Live"], count=20, date="2007")])
+    r, plan = run_both(tmp_path, itunes, mb, title="Corazon Partio", artist="Alejandro Sanz", duration_s=345)
+    assert r.status == "matched" and r.candidate.album == "Más (Bonus Version)"
+    assert plan.actions[0].changes["year"] == [None, "1997"]
+
+
+def test_live_version_track_prefers_live_album(tmp_path):
+    itunes = [itunes_result("Corazón Partío (En Vivo)", "Alejandro Sanz", "Más", 345_000, year="1997"),
+              itunes_result("Corazón Partío (En Vivo)", "Alejandro Sanz", "El tren de los momentos: En vivo",
+                            345_000, year="2007")]
+    r, _ = run_both(tmp_path, itunes, {"recordings": []}, title="Corazón Partío (En Vivo)",
+                    artist="Alejandro Sanz", duration_s=345)
+    assert r.status == "matched" and "En vivo" in r.candidate.album
+
+
+def test_live_detection():
+    from simply_music.matching import is_live, wants_live
+    assert is_live(Candidate("i", "x", album="MTV Unplugged"))
+    assert is_live(Candidate("i", "x", album="Disco", live=True))
+    assert not is_live(Candidate("i", "x", album="Vivir"))          # "Vivir" no es "en vivo"
+    assert not is_live(Candidate("i", "Vivir Mi Vida", album="3.0"))
+    assert wants_live("Tití Me Preguntó (En Vivo)") and not wants_live("Tití Me Preguntó")

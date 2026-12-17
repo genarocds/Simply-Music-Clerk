@@ -94,12 +94,28 @@ def is_reissue(c: Candidate) -> bool:
     return bool(m and (c.year or "").isdigit() and abs(int(m.group()) - int(c.year)) > 1)
 
 
+_LIVE = re.compile(r"\b(en vivo|live|en directo|unplugged|ac[uú]stico|in concert|concierto)\b", re.I)
+
+
+def is_live(c: Candidate) -> bool:
+    """'El tren de los momentos: En vivo desde Buenos Aires', 'MTV Unplugged', o marcado por MusicBrainz."""
+    return c.live or bool(_LIVE.search(c.album or "")) or bool(_LIVE.search(c.title or ""))
+
+
+def wants_live(title: str | None) -> bool:
+    """La pista misma es una versión en vivo: entonces un disco en vivo es lo correcto."""
+    return bool(_LIVE.search(title or ""))
+
+
 def is_compilation(c: Candidate) -> bool:
     return c.compilation or bool(_COMPILATION.search(c.album or ""))
 
 
-def preference(c: Candidate) -> tuple:
-    """Entre resultados empatados: álbum de estudio antes que recopilatorio, original antes que
+def preference(c: Candidate, live_ok: bool = False) -> tuple:
+    """Entre resultados empatados: álbum de estudio antes que recopilatorio, de estudio antes que en vivo
+    (salvo que la pista sea en vivo), original antes que
     reedición, álbum antes que sencillo/EP, edición normal antes que Deluxe/Bonus y, por último, la publicación más antigua."""
     year = int(c.year) if (c.year or "").isdigit() else 9999
-    return (is_compilation(c), is_reissue(c), is_short_release(c), bool(_EDITION.search(c.album or "")), year)
+    live_album = c.live or bool(_LIVE.search(c.album or ""))
+    return (is_compilation(c), live_album != live_ok, is_reissue(c), is_short_release(c),
+            bool(_EDITION.search(c.album or "")), year)
