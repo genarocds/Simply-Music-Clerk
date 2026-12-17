@@ -394,3 +394,17 @@ def test_compilation_dated_after_its_recording_still_proves_the_year(tmp_path):
     mb = _mb_compilations("El Cantante", "Héctor Lavoe", 622_000, [("Salsa Hits", "1995", "1978")])
     r, _ = run_both(tmp_path, itunes, mb, title="El Cantante", artist="Héctor Lavoe", duration_s=622)
     assert r.status == "review" and "1978" in r.message
+
+
+def test_later_single_does_not_replace_the_album(tmp_path):
+    """Butterfly: iTunes da 'The Gift of Game' (1999); MusicBrainz trae recopilatorios y el sencillo 'Drowning'
+    (2002, pista 3 de 3). El sencillo no prueba que 1999 sea imposible ni reemplaza al álbum."""
+    itunes = [itunes_result("Butterfly", "Crazy Town", "The Gift of Game", 216_733, year="1999", track=6)]
+    itunes[0]["trackCount"] = 14
+    mb = _mb_compilations("Butterfly", "Crazy Town", 216_000, [("I Love the 90s", "2011", "2011")])
+    mb["recordings"].append({"id": "single", "title": "Butterfly", "length": 215_640, "first-release-date": "2002",
+                             "artist-credit": [{"name": "Crazy Town"}],
+                             "releases": [mb_rel(9, "Drowning", kind="Single", count=3, date="2002")]})
+    r, plan = run_both(tmp_path, itunes, mb, norm_title="Butterfly", norm_artist="Crazy Town", duration_s=217)
+    assert r.status == "matched" and r.candidate.album == "The Gift of Game"
+    assert plan.actions[0].changes["year"] == [None, "1999"]

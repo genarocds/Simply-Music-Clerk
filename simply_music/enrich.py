@@ -7,7 +7,7 @@ from dataclasses import dataclass, field, replace
 from .artwork import ArtworkError, ArtworkFetcher
 from .cache import JsonCache
 from .http import HttpClient, HttpError, OfflineError
-from .matching import album_sim, is_compilation, is_live, is_reissue, preference, score, wants_live
+from .matching import album_sim, is_compilation, is_live, is_reissue, is_short_release, preference, score, wants_live
 from .models import Action, ActionType, Plan, Track
 from .normalize import clean
 from .providers import Candidate, ITunesProvider, MusicBrainzProvider, Query
@@ -131,9 +131,9 @@ class Enricher:
 
         original = min(sure, key=pref)
         def proves_year(c: Candidate) -> bool:
-            # Un recopilatorio suele ser su propia "grabación" con la fecha del recopilatorio (Bravo Hits 2018):
-            # solo cuenta si MusicBrainz sabe de una publicación claramente anterior a él (1978 vs 1995).
-            if not is_compilation(c):
+            # Un recopilatorio o un sencillo suele ser su propia "grabación" con su propia fecha (Bravo Hits 2018,
+            # el sencillo 'Drowning' 2002): solo cuenta si MusicBrainz sabe de una publicación claramente anterior.
+            if not is_compilation(c) and not is_short_release(c):
                 return True
             return (c.year or "").isdigit() and int(c.first_year) < int(c.year) - 1
 
@@ -150,7 +150,7 @@ class Enricher:
         # sospechoso. Sin esto, una búsqueda de MusicBrainz que no trae el original (solo devuelve unas pocas
         # ediciones) cambiaba 'Más' (1997) por un disco en vivo de 2015.
         suspect = (is_live(r.candidate) and not live_ok) or is_reissue(r.candidate) or impossible(r.candidate)
-        if not is_compilation(original) and (suspect or year(original) < year(r.candidate)):
+        if not is_compilation(original) and not is_short_release(original) and (suspect or year(original) < year(r.candidate)):
             same = [(s, c) for s, c in ranked
                     if s >= self.min_score and c.source != "musicbrainz"
                     and album_sim(c.album, original.album) >= SAME_ALBUM]
