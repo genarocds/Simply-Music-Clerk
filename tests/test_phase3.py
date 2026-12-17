@@ -191,14 +191,14 @@ def test_musicbrainz_parsing_collaborations_and_official_release_first():
     credit = [{"name": "Daddy Yankee", "joinphrase": " feat. "}, {"name": "Snow"}]
     rec = mb_recording("Con Calma", credit, 193_000, [
         {"id": "bootleg", "title": "Mix", "status": "Bootleg"},
-        {"id": "rel-1", "title": "Con Calma", "status": "Official", "date": "2019-01-24",
+        {"id": "0b9e7d3c-1111-4a8e-9c3e-000000000001", "title": "Con Calma", "status": "Official", "date": "2019-01-24",
          "artist-credit": [{"name": "Daddy Yankee"}],
          "media": [{"track": [{"number": "1"}]}]}])
     cands = MusicBrainzProvider.parse({"recordings": [rec]})
     c = cands[0]
     assert c.artist == "Daddy Yankee feat. Snow" and c.album == "Con Calma"
     assert (c.year, c.track_no, c.album_artist) == ("2019", 1, "Daddy Yankee")
-    assert c.artwork_url == "https://coverartarchive.org/release/rel-1/front-1200"
+    assert c.artwork_url == "https://coverartarchive.org/release/" + "0b9e7d3c-1111-4a8e-9c3e-000000000001" + "/front-1200"
     assert c.genre is None and cands[1].album == "Mix"
 
 
@@ -261,7 +261,7 @@ def test_enrich_proposes_tag_and_cover_actions_without_touching_files(tmp_path, 
 
 def test_falls_back_to_musicbrainz_when_itunes_has_nothing(tmp_path):
     rec = mb_recording("Pedro Navaja", [{"name": "Rubén Blades"}], 440_000, [
-        {"id": "rel-9", "title": "Siembra", "status": "Official", "date": "1978",
+        {"id": "0b9e7d3c-9999-4a8e-9c3e-000000000009", "title": "Siembra", "status": "Official", "date": "1978",
          "media": [{"track": [{"number": "4"}]}]}])
     routes = {"itunes.apple.com": FakeResponse(body={"results": []}),
               "musicbrainz.org": FakeResponse(body={"recordings": [rec]}),

@@ -14,6 +14,7 @@ from .providers import Candidate, ITunesProvider, MusicBrainzProvider, Query
 
 FIELDS = ("title", "artist", "album", "album_artist", "year", "track_no", "genre")
 AMBIGUITY_GAP = 0.02
+SAVE_EVERY = 25   # si Android cierra Termux a mitad, se pierde como mucho este número de consultas
 
 
 @dataclass
@@ -121,17 +122,25 @@ class Enricher:
                 errors.append(f"{c.source}: {e or 'sin conexión'}")
         return None, "; ".join(errors) or "sin carátula disponible"
 
-    def enrich(self, tracks: list[Track], plan: Plan, skip: set | None = None) -> list[MatchResult]:
+    def enrich(self, tracks: list[Track], plan: Plan, skip: set | None = None,
+               progress=None) -> list[MatchResult]:
         a = self.cfg["artwork"]
         results = []
         try:
-            for t in tracks:
+            for i, t in enumerate(tracks, 1):
+                if progress:
+                    progress(i, len(tracks))
+                if i % SAVE_EVERY == 0:
+                    self.cache.save()
                 wants_cover = a["enabled"] and (not t.has_cover or a["replace_existing"])
                 wants_tags = any(getattr(t, f) in (None, "") for f in FIELDS) or bool(self.overwrite)
                 if (skip and t.path in skip) or not (wants_cover or wants_tags):
                     results.append(MatchResult(t, "skipped"))
                     continue
-                r = self.match(t)
+                try:
+                    r = self.match(t)
+                except Exception as e:   # un dato raro en una pista no echa a perder horas de consultas
+                    r = MatchResult(t, "error", message=f"error inesperado: {type(e).__name__}: {e}")
                 results.append(r)
                 if r.status != "matched":
                     continue

@@ -6,6 +6,7 @@ Uso: python -m simply_music.analyze --config config.yaml [--offline]
 from __future__ import annotations
 
 import argparse
+import sys
 from collections import Counter
 
 from .config import load_config
@@ -16,14 +17,22 @@ from .normalize import normalize_tracks
 from .scanner import scan
 
 
-def analyze(cfg: dict, enricher: Enricher | None = None):
-    tracks, errors = scan(cfg["input_dir"])
+def _say(msg: str) -> None:
+    print("\r" + msg, end="", file=sys.stderr, flush=True)
+
+
+def analyze(cfg: dict, enricher: Enricher | None = None, progress: bool = False):
+    tracks, errors = scan(cfg["input_dir"], progress=(lambda n: _say(f"Escaneando... {n}")) if progress else None)
     normalize_tracks(tracks, cfg)
     groups = find_duplicates(tracks, cfg)
     plan, results = Plan(), []
     if cfg["metadata"]["enabled"]:
         dups = {t.path for g in groups for t in g.duplicates}   # no gasta consultas en duplicados
-        results = (enricher or Enricher.from_config(cfg)).enrich(tracks, plan, skip=dups)
+        results = (enricher or Enricher.from_config(cfg)).enrich(
+            tracks, plan, skip=dups,
+            progress=(lambda i, n: _say(f"Buscando metadata {i}/{n}")) if progress else None)
+    if progress:
+        print(file=sys.stderr)
     return tracks, errors, groups, plan, results
 
 
@@ -34,11 +43,14 @@ def main(argv=None) -> int:
     args = ap.parse_args(argv)
     cfg = load_config(args.config, network={"offline": True} if args.offline else None)
     try:
-        tracks, errors, groups, plan, results = analyze(cfg)
+        tracks, errors, groups, plan, results = analyze(cfg, progress=True)
     except (FileNotFoundError, PermissionError) as e:
         print(f"No puedo leer la música: {e}")
         print("En Termux: corre `termux-setup-storage`, acepta el permiso y revisa input_dir en config.yaml.")
         return 1
+    except KeyboardInterrupt:
+        print("\nInterrumpido. Lo ya consultado quedó en la caché; la próxima vez sigue desde ahí.")
+        return 130
 
     print(f"Pistas: {len(tracks)} | ilegibles: {len(errors)} | grupos de duplicados: {len(groups)}")
     print("Metadata:", dict(Counter(r.status for r in results)))
