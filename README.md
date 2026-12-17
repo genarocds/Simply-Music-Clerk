@@ -170,7 +170,7 @@ Todo está en `config.yaml`, comentado. Lo esencial:
 
 ## Compatibilidad con Android
 
-- **Probado:** pruebas automáticas en Python 3.10, 3.12 y 3.13 (Linux), y en Termux por el usuario (56/56 en la Fase 3).
+- Qué está comprobado y qué falta probar en el teléfono: ver [Pruebas](#pruebas).
 - **Nombres en español:** tildes y ñ, también en forma "descompuesta" (NFD), se leen y se normalizan a NFC.
 - **Almacenamiento interno:** `~/storage/shared/...` tras `termux-setup-storage`.
 - **Tarjeta SD:** Termux puede leerla, pero solo puede escribir en `Android/data/com.termux` de la SD. Deja `output_dir` en el almacenamiento interno.
@@ -179,8 +179,31 @@ Todo está en `config.yaml`, comentado. Lo esencial:
 
 ## Pruebas
 
+### 1. Automáticas (Linux, GitHub Actions)
+
 ```bash
 python -m pytest -q
 ```
 
-Las pruebas usan MP3 generados por código y respuestas simuladas de las APIs: no necesitan internet ni ffmpeg. GitHub Actions las corre en cada pull request y en cada push a ramas `fase-*`.
+- **Dónde corren:** en GitHub Actions (Ubuntu) con Python 3.10, 3.12 y 3.13, en cada pull request y en cada push a ramas `fase-*`. El resultado está en la pestaña **Actions** del repositorio.
+- **Qué usan:** MP3 generados por código y respuestas **simuladas** de iTunes, MusicBrainz y Cover Art Archive. No necesitan internet ni ffmpeg.
+- **Qué comprueban:** escaneo, duplicados, normalización, puntuación, elección del disco, carátulas, caché, modo sin conexión, reintentos, protección de originales, escrituras atómicas y nombres en español.
+- Si las corres como root, una prueba de permisos sale como *skipped*: es normal.
+
+### 2. Comprobado en Android/Termux por el usuario
+
+| Prueba | Resultado |
+|---|---|
+| `python -m pytest -q` en Termux (Fase 3) | 56/56 pasaron |
+| Biblioteca sintética (`tools/make_sample_library.py`) con iTunes y MusicBrainz **reales** | 15 pistas, 3 grupos de duplicados, 9 `matched` (todas correctas, verificadas a mano), 3 `no_match`, 0 en revisión, ningún archivo modificado |
+
+### 3. Pendiente en Android/Termux (lo debe hacer el usuario)
+
+Ninguna de estas cosas se puede comprobar desde Linux CI:
+
+- [ ] Volver a correr `python -m pytest -q` en Termux con la versión actual de esta rama.
+- [ ] Permiso de almacenamiento: `termux-setup-storage` y `ls "$HOME/storage/shared/"`. Requiere Termux de F-Droid.
+- [ ] Prueba con **copias** de 10–20 canciones reales (Parte B de [docs/PRUEBA_REAL.md](docs/PRUEBA_REAL.md)), incluida la comprobación `md5sum` antes y después.
+- [ ] Nombres de archivo con tildes y ñ guardados por otras apps de Android.
+- [ ] Una biblioteca grande: tiempo del escaneo y comportamiento con la pantalla apagada (`termux-wake-lock`).
+- [ ] Interrumpir con Ctrl+C a mitad de la búsqueda y volver a correr: debe retomar desde la caché.

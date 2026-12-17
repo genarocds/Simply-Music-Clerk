@@ -263,3 +263,40 @@ def test_full_preview_never_touches_input(tmp_path, mp3):
     analyze(e.cfg, enricher=e)
     assert {p: (p.read_bytes(), p.stat().st_mtime_ns) for p in root.rglob("*") if p.is_file()} == snap
     assert not any(p.suffix == ".tmp" for p in root.rglob("*"))
+
+
+def test_tag_write_is_fsynced_before_replace(tmp_path, mp3, monkeypatch):
+    copy = mp3(tmp_path / "out/a.mp3", title="a", artist="b")
+    events = []
+    real_fsync, real_replace = os.fsync, os.replace
+    monkeypatch.setattr(os, "fsync", lambda fd: (events.append(("fsync", os.readlink(f"/proc/self/fd/{fd}"))),
+                                                  real_fsync(fd)))
+    monkeypatch.setattr(os, "replace", lambda a, b: (events.append(("replace", str(a))), real_replace(a, b)))
+    apply_tags(copy, {"album": [None, "Comedia"]}, protected=[tmp_path / "in"])
+    (k1, synced), (k2, replaced) = events
+    assert (k1, k2) == ("fsync", "replace") and synced == replaced    # el temporal, antes de cambiarlo
+    assert str(ID3(copy)["TALB"]) == "Comedia"
+    assert [p.name for p in copy.parent.iterdir()] == ["a.mp3"]
+
+
+def test_fsync_failure_keeps_copy_and_removes_temp(tmp_path, mp3, monkeypatch):
+    copy = mp3(tmp_path / "out/a.mp3", title="a", artist="b")
+    before = copy.read_bytes()
+
+    def boom(fd):
+        raise OSError("error de E/S")
+
+    monkeypatch.setattr(os, "fsync", boom)
+    with pytest.raises(OSError):
+        embed_cover(copy, image_bytes(400, 400), protected=[tmp_path / "in"])
+    assert copy.read_bytes() == before
+    assert [p.name for p in copy.parent.iterdir()] == ["a.mp3"]
+
+
+def test_docs_do_not_quote_tilde_paths():
+    """Entre comillas Bash no expande '~': las instrucciones deben usar $HOME."""
+    import re
+    root = Path(__file__).resolve().parents[1]
+    for doc in [root / "README.md", *sorted((root / "docs").glob("*.md"))]:
+        bad = [ln for ln in doc.read_text(encoding="utf-8").splitlines() if re.search(r"[\"']~/", ln)]
+        assert bad == [], f"{doc.name}: {bad}"

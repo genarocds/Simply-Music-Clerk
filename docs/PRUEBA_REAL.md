@@ -51,10 +51,10 @@ Requiere el permiso de almacenamiento (`termux-setup-storage`).
 1. Crea una carpeta de prueba **nueva** y **copia** (no muevas) entre 10 y 20 canciones:
 
 ```bash
-mkdir -p ~/storage/shared/MusicaPrueba
-cp "~/storage/shared/Music/Bad Bunny/Tití Me Preguntó.mp3" ~/storage/shared/MusicaPrueba/
-# ...repite con otras
-ls ~/storage/shared/MusicaPrueba | wc -l
+mkdir -p "$HOME/storage/shared/MusicaPrueba"
+cp "$HOME/storage/shared/Music/Bad Bunny/Tití Me Preguntó.mp3" "$HOME/storage/shared/MusicaPrueba/"
+# ...repite con otras. Usa "$HOME" y no "~" dentro de comillas: entre comillas Bash no expande "~".
+ls "$HOME/storage/shared/MusicaPrueba" | wc -l
 ```
 
 2. Elige copias que cubran estos casos:

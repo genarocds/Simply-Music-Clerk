@@ -45,6 +45,9 @@ def _save_atomic(tags: ID3, path: Path) -> None:
     try:
         shutil.copy2(path, tmp)
         tags.save(tmp, v2_version=3)   # ID3v2.3: lo leen todos los reproductores de Android; tildes en UTF-16
+        with open(tmp, "r+b") as f:    # a disco antes del cambio: si se va la batería, no queda un MP3 vacío
+            f.flush()
+            os.fsync(f.fileno())
         os.replace(tmp, path)
     except BaseException:
         Path(tmp).unlink(missing_ok=True)
