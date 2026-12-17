@@ -71,7 +71,7 @@ Todo pasa a `_simply_music_papelera/ID_DE_LA_CORRIDA/` dentro de la salida; nada
 
 ## Parte B — Copias de tus canciones (10–20 archivos)
 
-Requiere el permiso de almacenamiento: `termux-setup-storage` y, si no aparece ninguna ventana, darlo a mano en **Ajustes → Aplicaciones → Acceso especial de aplicaciones → Acceso a todos los archivos → Termux**. Comprueba que funciona con `ls "$HOME/storage/shared/"`.
+Requiere el permiso de almacenamiento: `termux-setup-storage` y, si no aparece ninguna ventana, darlo a mano en **Ajustes → Aplicaciones → Acceso especial de aplicaciones → Acceso a todos los archivos → Termux**; luego cierra Termux del todo y ábrelo. Comprueba que funciona con `ls "$HOME/storage/shared/"`.
 
 ### B1. Crear la carpeta de prueba con copias
 
@@ -80,6 +80,7 @@ Crea una carpeta **nueva** y **copia** (no muevas) entre 10 y 20 canciones:
 ```bash
 mkdir -p "$HOME/storage/shared/MusicaPrueba"
 cp "$HOME/storage/shared/Music/Bad Bunny/Tití Me Preguntó.mp3" "$HOME/storage/shared/MusicaPrueba/"
+# Si tu música es .m4a, igual: cp "$HOME/storage/shared/Music/Artista - Título.m4a" "$HOME/storage/shared/MusicaPrueba/"
 # ...repite con otras. Usa "$HOME" y no "~" dentro de comillas: entre comillas Bash no expande "~".
 ls "$HOME/storage/shared/MusicaPrueba" | wc -l
 ```

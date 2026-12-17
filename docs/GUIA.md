@@ -18,7 +18,7 @@ Esta guía sirve para usar Simply Music Clerk en Android (Termux) con tu bibliot
 - No modifica, mueve ni borra tu música original. Nunca.
 - No borra nada: deshacer mueve los archivos a una papelera.
 - No aplica cambios dudosos: los deja en el reporte para que los revises.
-- Por ahora solo trabaja con **MP3**.
+- Solo trabaja con **MP3** y **M4A** (AAC o ALAC). Otros formatos (FLAC, OGG, WMA) se ignoran.
 
 ## Qué necesitas
 
@@ -44,7 +44,7 @@ pip install .
 python -m pytest -q
 ```
 
-- `termux-setup-storage` debería abrir una ventana de permiso. **En Android 17 no apareció**: Android rechazó el permiso sin preguntar. Si a ti tampoco te aparece, dalo a mano: **Ajustes → Aplicaciones → Acceso especial de aplicaciones → Acceso a todos los archivos → Termux → activar**. Después, `ls "$HOME/storage/shared/"` debe mostrar tus carpetas (DCIM, Download, Music...). No hace falta reiniciar Termux.
+- `termux-setup-storage` debería abrir una ventana de permiso. **En Android 17 no apareció**: Android rechazó el permiso sin preguntar. Si a ti tampoco te aparece, dalo a mano: **Ajustes → Aplicaciones → Acceso especial de aplicaciones → Acceso a todos los archivos → Termux → activar**. Después **cierra Termux del todo y ábrelo de nuevo** (en un teléfono real, sin reiniciar se veían las carpetas pero no las canciones), y `ls "$HOME/storage/shared/"` debe mostrar tus carpetas (DCIM, Download, Music...).
 - La última línea debe terminar en `passed`.
 
 ## 2. Configurar
@@ -100,7 +100,7 @@ SIMULACIÓN: no se copió nada. Revisa el reporte y, si te gusta, repite con --a
 | `copiar` / "copias" | Va a la biblioteca nueva | Nada |
 | `cuarentena` | Es un duplicado; se copia a `_duplicates_quarantine/` | Revisarlos cuando quieras; la mejor versión ya está en la biblioteca |
 | `omitir` | Ya estaba copiada en una corrida anterior (mismo audio) | Nada |
-| `ilegible` | El archivo está dañado o no es un MP3 | Revisarlo a mano |
+| `ilegible` | El archivo está dañado, no es MP3/M4A o es un M4A protegido | Revisarlo a mano |
 | metadata `matched` | Encontró la canción con seguridad; rellena lo que faltaba | Mirar unos cuantos al azar |
 | metadata `review` | Dudoso: **se copia sin** las etiquetas dudosas | Revisar estas a mano |
 | metadata `no_match` | No encontró nada fiable; se copia con lo que ya tenía | Normal en grabaciones raras |

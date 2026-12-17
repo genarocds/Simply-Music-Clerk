@@ -1,4 +1,4 @@
-"""Escaneo recursivo de .mp3: etiquetas ID3 + datos técnicos + hash del audio."""
+"""Escaneo recursivo de .mp3 y .m4a: etiquetas (ID3 / MP4) + datos técnicos + hash del audio."""
 from __future__ import annotations
 
 import hashlib
@@ -7,14 +7,68 @@ import stat
 from pathlib import Path
 
 from mutagen.mp3 import MP3
+from mutagen.mp4 import MP4
 
 from .models import Track
 
 CHUNK = 1 << 20  # 1 MB: memoria constante aunque el archivo sea grande
+AUDIO_EXTENSIONS = (".mp3", ".m4a")
+_AAC_OR_ALAC = ("mp4a", "alac")   # cualquier otro códec en un .m4a (p. ej. protegido con DRM) se omite
+
+
+class UnsupportedAudioError(ValueError):
+    pass
+
+
+def is_m4a(path: str | Path) -> bool:
+    """Por contenido (caja 'ftyp'), no por extensión: el ejecutor trabaja sobre temporales '.tmp'."""
+    with open(path, "rb") as f:
+        return f.read(8)[4:8] == b"ftyp"
+
+
+def _mp4_media_ranges(f, size: int) -> list[tuple[int, int]]:
+    """(inicio, fin) de cada caja 'mdat' de primer nivel: el audio. Las etiquetas viven en 'moov'."""
+    ranges, pos = [], 0
+    while pos + 8 <= size:
+        f.seek(pos)
+        head = f.read(8)
+        box_size, kind = int.from_bytes(head[:4], "big"), head[4:8]
+        header = 8
+        if box_size == 1:                                   # tamaño de 64 bits
+            box_size, header = int.from_bytes(f.read(8), "big"), 16
+        elif box_size == 0:                                 # hasta el final del archivo
+            box_size = size - pos
+        if box_size < header or pos + box_size > size:
+            raise UnsupportedAudioError("estructura MP4 dañada")
+        if kind == b"mdat":
+            ranges.append((pos + header, pos + box_size))
+        pos += box_size
+    if not ranges:
+        raise UnsupportedAudioError("el M4A no contiene audio ('mdat')")
+    return ranges
 
 
 def audio_hash(path: str | Path) -> str:
-    """SHA-256 solo del audio: ignora la etiqueta ID3v2 inicial y la ID3v1 final,
+    """SHA-256 solo del audio, sin las etiquetas: dos copias con etiquetas distintas siguen contando
+    como duplicado exacto. MP3: ignora la ID3v2 inicial y la ID3v1 final. M4A: solo las cajas 'mdat'."""
+    if is_m4a(path):
+        h = hashlib.sha256()
+        with open(path, "rb") as f:
+            for start, end in _mp4_media_ranges(f, os.fstat(f.fileno()).st_size):
+                f.seek(start)
+                remaining = end - start
+                while remaining:
+                    block = f.read(min(CHUNK, remaining))
+                    if not block:
+                        break
+                    h.update(block)
+                    remaining -= len(block)
+        return h.hexdigest()
+    return _mp3_audio_hash(path)
+
+
+def _mp3_audio_hash(path: str | Path) -> str:
+    """SHA-256 del MP3 sin la etiqueta ID3v2 inicial ni la ID3v1 final,
     así dos copias con etiquetas distintas siguen contando como duplicado exacto.
     shortcut: no salta etiquetas APEv2 ni ID3v2 repetidas; raras en MP3, ampliar si aparecen."""
     with open(path, "rb") as f:
@@ -64,8 +118,45 @@ def _track_no(raw: str | None) -> int | None:
         return None
 
 
+MP4_KEYS = {"title": "\xa9nam", "artist": "\xa9ART", "album": "\xa9alb", "album_artist": "aART",
+            "year": "\xa9day", "track_no": "trkn", "genre": "\xa9gen"}
+
+
+def _mp4_text(tags, key: str) -> str | None:
+    values = tags.get(key) if tags else None
+    value = str(values[0]).strip() if values else ""
+    return value or None
+
+
+def _read_m4a(path: Path) -> Track:
+    audio = MP4(path)
+    codec = str(getattr(audio.info, "codec", "") or "")
+    if not codec.startswith(_AAC_OR_ALAC):
+        raise UnsupportedAudioError(f"códec no admitido o protegido: {codec or 'desconocido'}")
+    tags = audio.tags
+    fields = {f: _mp4_text(tags, k) for f, k in MP4_KEYS.items() if f != "track_no"}
+    trkn = tags.get("trkn") if tags else None
+    stat = path.stat()
+    return Track(
+        path=path,
+        title=fields["title"], artist=fields["artist"], album=fields["album"],
+        album_artist=fields["album_artist"],
+        year=fields["year"][:4] if fields["year"] else None,
+        track_no=(trkn[0][0] or None) if trkn else None,
+        genre=fields["genre"],
+        has_cover=bool(tags and tags.get("covr")),
+        bitrate_kbps=round(audio.info.bitrate / 1000),
+        duration_s=round(audio.info.length, 2),
+        size_bytes=stat.st_size,
+        mtime=stat.st_mtime,
+        audio_hash=audio_hash(path),
+    )
+
+
 def read_track(path: str | Path) -> Track:
     path = Path(path)
+    if is_m4a(path):
+        return _read_m4a(path)
     audio = MP3(path)
     tags = audio.tags
     year = _text(tags, "TDRC")
@@ -105,7 +196,7 @@ def scan(input_dir: str | Path, progress=None) -> tuple[list[Track], list[tuple[
     for root, dirs, files in os.walk(input_dir, onerror=on_error):
         dirs.sort()
         for name in sorted(files):
-            if not name.lower().endswith(".mp3"):
+            if not name.lower().endswith(AUDIO_EXTENSIONS):
                 continue
             p = Path(root) / name
             try:

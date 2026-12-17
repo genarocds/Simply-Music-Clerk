@@ -27,3 +27,12 @@ def make_mp3(path: Path, seconds: float = 3, kbps: int = 128, seed: int = 1, **t
 @pytest.fixture
 def mp3():
     return make_mp3
+
+
+@pytest.fixture
+def m4a():
+    """M4A (AAC) sintético, sin etiquetas, como los que el usuario tiene en el teléfono."""
+    import sys
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
+    from synthetic_audio import write_audio
+    return write_audio

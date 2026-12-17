@@ -1,6 +1,6 @@
 # Simply-Music-Clerk
 
-Organizador de bibliotecas MP3 pensado para Android (Termux): escanea, detecta duplicados, unifica artistas, repara la metadata ID3, añade carátulas y crea una biblioteca limpia.
+Organizador de bibliotecas de música (MP3 y M4A/AAC) pensado para Android (Termux): escanea, detecta duplicados, unifica artistas, repara las etiquetas, añade carátulas y crea una biblioteca limpia.
 
 **Regla de oro:** la carpeta original (`input_dir`) es de solo lectura para la app. Por defecto solo **simula** y escribe un reporte. Con `--apply` crea la biblioteca limpia como **copias** en `output_dir`. Los duplicados van a cuarentena (también como copias), nada se borra, las coincidencias dudosas nunca se aplican solas y todo lo creado se puede deshacer.
 
@@ -52,7 +52,7 @@ python -m pytest -q                      # debe terminar en "passed"
 [ -e config.local.yaml ] || cp config.yaml config.local.yaml   # tu configuración personal; no pisa una que ya exista
 ```
 
-3. **Permiso de almacenamiento:** si `termux-setup-storage` no muestra ninguna ventana y después `ls "$HOME/storage/shared/"` da `Permission denied`, Android rechazó el permiso sin preguntar (pasó así en la prueba en Android 17). Dalo a mano: **Ajustes → Aplicaciones → Acceso especial de aplicaciones → Acceso a todos los archivos → Termux → activar** (en inglés: *All files access → Allow access to manage all files*). No hace falta reiniciar Termux.
+3. **Permiso de almacenamiento:** si `termux-setup-storage` no muestra ninguna ventana y después `ls "$HOME/storage/shared/"` da `Permission denied`, Android rechazó el permiso sin preguntar (pasó así en la prueba en Android 17). Dalo a mano: **Ajustes → Aplicaciones → Acceso especial de aplicaciones → Acceso a todos los archivos → Termux → activar** (en inglés: *All files access → Allow access to manage all files*). Después **cierra Termux del todo y ábrelo de nuevo**: en un teléfono real, sin reiniciar se veían las carpetas pero no los archivos (en Android emulado no hizo falta).
 
 Requisitos: Python 3.10 o superior, `mutagen`, `requests`, `PyYAML` y `Pillow`. No necesita ffmpeg. La instalación de Termux descarga bastante: en la prueba en Android 17 emulado tardó unos 14 minutos y ocupó 1.0 GB, porque `pkg install python` trae también `clang` y `llvm`; pip compila PyYAML sin pedir nada más.
 
@@ -268,7 +268,8 @@ simply-music-salida/
 
 - **Originales:** el escáner solo abre los archivos en modo lectura. `tagger.py`, que la Fase 4 usa para etiquetar las copias, resuelve enlaces y se niega a escribir dentro de `input_dir`, aunque reciba un enlace que apunte ahí. El ejecutor aplica la misma protección al destino de cada copia.
 - **Enlaces simbólicos:** no se siguen; ni carpetas ni archivos enlazados entran al análisis.
-- **Archivos especiales:** tuberías o dispositivos con nombre `.mp3` se omiten, en vez de colgar la app.
+- **Archivos especiales:** tuberías o dispositivos con nombre `.mp3` o `.m4a` se omiten, en vez de colgar la app.
+- **Formatos:** `.mp3` y `.m4a` (AAC o ALAC). Un `.m4a` con otro códec o protegido (DRM) sale como ilegible y no se copia. La copia conserva la extensión del original; en M4A las etiquetas van en los átomos MP4 (`©nam`, `©ART`, `©alb`, `trkn`, `covr`...). El hash de duplicados mira solo el audio (la caja `mdat`), así que dos copias con etiquetas distintas siguen contando como duplicado exacto.
 - **Rutas:** artista, álbum y título pasan por `safe_path_part`. `..`, `/` y `\` nunca forman rutas fuera de la carpeta de salida.
 - **Carátulas:** máximo 10 MB descargados. Las dimensiones se revisan **antes** de decodificar: más de 4096×4096 se rechaza (protección contra "bombas de descompresión"). Los JPEG grandes se decodifican ya reducidos.
 - **Respuestas de API:** se valida cada campo; un resultado mal formado se salta. Solo se aceptan URLs de carátula `https://` e IDs de MusicBrainz con formato válido.
@@ -280,7 +281,8 @@ simply-music-salida/
 | Síntoma | Causa y solución |
 |---|---|
 | `Permission denied` en `~/storage/shared` | Falta el permiso "Acceso a todos los archivos". Ver la fila siguiente |
-| No sale la ventana de permiso | Android lo rechazó sin preguntar. Ajustes → Aplicaciones → Acceso especial de aplicaciones → Acceso a todos los archivos → Termux → activar. Comprueba con `ls "$HOME/storage/shared/"` |
+| No sale la ventana de permiso | Android lo rechazó sin preguntar. Ajustes → Aplicaciones → Acceso especial de aplicaciones → Acceso a todos los archivos → Termux → activar. Cierra Termux del todo, ábrelo y comprueba con `ls "$HOME/storage/shared/"` |
+| Se ven las carpetas pero no las canciones | Pasó en un teléfono real tras dar el permiso: cierra Termux del todo (también la notificación) y ábrelo de nuevo |
 | `No puedo leer la música: no existe la carpeta` | `input_dir` mal escrito. Comprueba con `ls "$HOME/storage/shared/"` |
 | `network.contact está vacío o es de ejemplo` | Pon tu email real en `config.local.yaml` o usa `--offline` |
 | `... marcas de conflicto de git` | Un `git stash pop` mezcló tus cambios con los nuevos. Recupera el archivo con `git checkout HEAD -- config.yaml` y pasa tus datos a `config.local.yaml` |
@@ -350,8 +352,9 @@ Android completo (aarch64) corriendo en el navegador con [wasmdroid](https://was
 
 Nada de esto se puede comprobar desde Linux CI:
 
-- [ ] `python -m pytest -q` con la versión actual de `main` en el teléfono (en Linux: 163 passed; en Android emulado: 162 con `main` anterior).
-- [ ] Permiso de almacenamiento en el teléfono: si no aparece la ventana, darlo a mano ("Acceso a todos los archivos") y comprobar con `ls "$HOME/storage/shared/"`. En Android emulado funcionó así.
+- [ ] `python -m pytest -q` con la versión actual de `main` en el teléfono (en Linux: 168 pruebas, 167 passed y 1 skipped; en Android emulado: 162 con `main` anterior).
+- [x] Permiso de almacenamiento en el teléfono real del usuario: dado a mano ("Acceso a todos los archivos"); hizo falta cerrar y abrir Termux para ver los archivos.
+- [ ] Archivos **M4A reales** (AAC 64 kbps, sin etiquetas, nombres `Artista - Título.m4a`): las pruebas usan M4A sintéticos; falta la Parte B con copias de esos archivos en el teléfono.
 - [ ] Prueba con **copias** de 10–20 canciones reales, de simular a deshacer (Parte B de [docs/PRUEBA_REAL.md](docs/PRUEBA_REAL.md)).
 - [ ] Que los reproductores de música de Android vean la biblioteca y las carátulas en el almacenamiento compartido (la escritura ahí ya se comprobó en Android emulado; no había reproductor para probarlo).
 - [ ] Nombres de archivo con tildes y ñ guardados por otras apps de Android.

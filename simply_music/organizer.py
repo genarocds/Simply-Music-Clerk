@@ -11,7 +11,7 @@ from pathlib import Path
 from .dedupe import DuplicateGroup
 from .models import Action, ActionType, Plan, Track
 from .normalize import clean, key, primary_artist, safe_path_part
-from .scanner import audio_hash
+from .scanner import AUDIO_EXTENSIONS, audio_hash
 
 _TRACK_PREFIX = re.compile(r"\{track[^}]*\}\s*-\s*")   # "{track:02d} - " sobra si no hay número de pista
 
@@ -48,8 +48,9 @@ def final_values(t: Track, changes: dict, cfg: dict) -> dict:
             "title": clean(get("title")) or t.norm_title or t.path.stem, "track": track}
 
 
-def render(template: str, values: dict) -> Path:
-    """Arma la ruta relativa. Cada valor pasa por safe_path_part: un título con '/' o '..' no crea carpetas."""
+def render(template: str, values: dict, ext: str = ".mp3") -> Path:
+    """Arma la ruta relativa. Cada valor pasa por safe_path_part: un título con '/' o '..' no crea carpetas.
+    La extensión de la plantilla se ignora: la copia conserva la del original (ext)."""
     if values["track"] is None:
         template = _TRACK_PREFIX.sub("", template)
     safe = {k: safe_path_part(v) if isinstance(v, str) else v for k, v in values.items()}
@@ -59,8 +60,12 @@ def render(template: str, values: dict) -> Path:
         raise LayoutError(f"plantilla de carpetas inválida '{template}': {e}") from e
     if not parts or any(p in ("", ".", "..") for p in parts):
         raise LayoutError(f"la plantilla '{template}' produce una ruta inválida")
-    if not parts[-1].lower().endswith(".mp3"):
-        parts[-1] += ".mp3"
+    last = parts[-1]
+    if last.lower().endswith(AUDIO_EXTENSIONS):
+        last = last[: last.rfind(".")]
+    if not last:
+        raise LayoutError(f"la plantilla '{template}' produce un nombre de archivo vacío")
+    parts[-1] = last + ext.lower()
     return Path(*parts)
 
 
@@ -78,9 +83,9 @@ class _Namer:
 
     def place(self, rel: Path, t: Track) -> tuple[Path, bool]:
         """(ruta final, ya_existe_idéntica). Nunca devuelve una ruta ocupada por otro archivo."""
-        stem, n = rel.with_suffix(""), 1
+        stem, suffix, n = rel.with_suffix(""), rel.suffix, 1
         while True:
-            cand = rel if n == 1 else Path(f"{stem} ({n}).mp3")
+            cand = rel if n == 1 else Path(f"{stem} ({n}){suffix}")
             target = self.out / cand
             if _fold(cand) not in self.taken:
                 if not target.exists():
@@ -129,7 +134,7 @@ def build_library_plan(tracks: list[Track], groups: list[DuplicateGroup], plan: 
             continue
 
         values = final_values(t, tags.get(t.path, {}), cfg)
-        rel = render(layout["with_album"] if values["album"] else layout["without_album"], values)
+        rel = render(layout["with_album"] if values["album"] else layout["without_album"], values, t.path.suffix)
         target, done = namer.place(rel, t)
         if not _inside(target, out):
             raise LayoutError(f"la plantilla saca archivos fuera de output_dir: {target}")
