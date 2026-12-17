@@ -144,3 +144,10 @@ def test_scan_refuses_missing_or_unreadable_folder(tmp_path):
             scan(locked)
     finally:
         os.chmod(locked, 0o755)
+
+
+def test_all_caps_or_lowercase_variant_never_wins_a_tie(tmp_path):
+    for variants in (["BAD BUNNY", "Bad Bunny"], ["bad bunny", "Bad Bunny"], ["Bad Bunny", "BAD BUNNY"]):
+        ts = _tracks(*variants)
+        normalize_tracks(ts, cfg(tmp_path))
+        assert {t.norm_artist for t in ts} == {"Bad Bunny"}

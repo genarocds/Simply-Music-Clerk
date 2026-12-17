@@ -85,6 +85,42 @@ diff ~/antes.txt ~/despues.txt && echo "Sin cambios"
 
 Debe decir **Sin cambios**.
 
+## Parte C — Aplicar la Fase 4 (copias reales, todavía sin tu música)
+
+Usa la muestra sintética de la Parte A. La salida va a una carpeta nueva dentro de Termux.
+
+```bash
+cd ~/Simply-Music-Clerk
+pip install .                                  # crea el comando simply-music
+simply-music --config config-muestra.yaml --output "$HOME/simply-music-salida"
+```
+
+Revisa el resumen y los ejemplos. Para ver el reporte: `column -s, -t < "$HOME/simply-music-salida/simply_music_report.csv" | less -S`.
+
+```bash
+simply-music --config config-muestra.yaml --output "$HOME/simply-music-salida" --apply
+find "$HOME/simply-music-salida" -name "*.mp3" | sort
+```
+
+| Comprobación | Esperado |
+|---|---|
+| Copias en la biblioteca | 12, en carpetas `Artista/Álbum/NN - Título.mp3` |
+| Cuarentena | 3 en `_duplicates_quarantine/` |
+| `cover.jpg` | en las carpetas de álbum que recibieron carátula |
+| Muestra original | intacta (`md5sum` antes y después, como en la Parte B) |
+| Repetir el `--apply` | "Nada que copiar" |
+
+Deshacer:
+
+```bash
+simply-music runs --config config-muestra.yaml --output "$HOME/simply-music-salida"
+simply-music undo ID_DE_LA_CORRIDA --config config-muestra.yaml --output "$HOME/simply-music-salida" --apply
+```
+
+Todo pasa a `_simply_music_papelera/` dentro de la salida; nada se borra.
+
+Cuando esto salga bien, repite con las copias de la Parte B y una salida nueva, por ejemplo `"$HOME/storage/shared/MusicaPrueba_Organizada"`.
+
 ## Qué reportar
 
 Copia la salida completa de `analyze`, sobre todo:

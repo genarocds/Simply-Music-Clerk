@@ -3,8 +3,8 @@
 # Tarjeta SD: usa /storage/XXXX-XXXX/... (Termux solo puede escribir en Android/data/com.termux de la SD).
 
 input_dir: ~/storage/shared/Music                 # NUNCA se modifica (solo lectura para la app)
-output_dir: ~/storage/shared/Music_Organizada     # aquí se copia la biblioteca limpia (Fase 4)
-dry_run: true                                     # true = solo reporte
+output_dir: ~/storage/shared/Music_Organizada     # aquí se crea la biblioteca limpia (copias)
+dry_run: true                                     # siempre simula: solo se copia con --apply
 
 duplicates:
   exact: true                       # mismo hash SHA-256 del flujo de audio
@@ -59,6 +59,6 @@ artwork:
   save_cover_jpg: true              # cover.jpg en la carpeta del álbum
   replace_existing: false           # true = reemplaza carátulas ya incrustadas
 
-logging:
-  audit_log: simply_music_audit.jsonl
-  report_csv: simply_music_report.csv
+logging:                            # ambos se guardan dentro de output_dir
+  audit_log: simply_music_audit.jsonl   # registro de todo lo creado: permite deshacer
+  report_csv: simply_music_report.csv   # reporte para revisar (se abre en Excel)
