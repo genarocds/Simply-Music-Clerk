@@ -7,7 +7,17 @@ from dataclasses import dataclass, field, replace
 from .artwork import ArtworkError, ArtworkFetcher
 from .cache import JsonCache
 from .http import HttpClient, HttpError, OfflineError
-from .matching import album_sim, is_compilation, is_live, is_reissue, is_short_release, preference, score, wants_live
+from .matching import (
+    album_sim,
+    is_compilation,
+    is_live,
+    is_reissue,
+    is_short_release,
+    preference,
+    score,
+    search_title,
+    wants_live,
+)
 from .models import Action, ActionType, Plan, Track
 from .normalize import clean
 from .providers import Candidate, ITunesProvider, MusicBrainzProvider, Query
@@ -32,7 +42,7 @@ class MatchResult:
 
 def query_for(t: Track, unknown_artist: str) -> Query:
     artist = t.artist or (t.norm_artist if t.norm_artist not in (None, unknown_artist) else None)
-    return Query(title=clean(t.title or t.norm_title), artist=clean(artist) or None,
+    return Query(title=search_title(clean(t.title or t.norm_title)), artist=clean(artist) or None,
                  album=t.album, album_artist=t.album_artist, duration_s=t.duration_s or None)
 
 
@@ -130,15 +140,18 @@ class Enricher:
             return preference(c, live_ok)
 
         original = min(sure, key=pref)
-        def proves_year(c: Candidate) -> bool:
+        def independent(c: Candidate) -> bool:
             # Un recopilatorio o un sencillo suele ser su propia "grabación" con su propia fecha (Bravo Hits 2018,
-            # el sencillo 'Drowning' 2002): solo cuenta si MusicBrainz sabe de una publicación claramente anterior.
+            # el sencillo 'Drowning' 2002): no prueba nada, salvo que MusicBrainz conozca una publicación
+            # claramente anterior a ese disco (El Cantante: 1978 en un recopilatorio de 1995).
             if not is_compilation(c) and not is_short_release(c):
                 return True
             return (c.year or "").isdigit() and int(c.first_year) < int(c.year) - 1
 
-        years = [int(c.first_year) for c in sure if (c.first_year or "").isdigit() and proves_year(c)]
-        first = min(years) if years else None
+        dated = [c for c in sure if (c.first_year or "").isdigit()]
+        # Si hay evidencia, vale la fecha MÁS ANTIGUA conocida: 'Party Central' (2002) dice 2000, pero el sencillo
+        # de Hotstepper es de 1994, así que 1994 es posible.
+        first = min(int(c.first_year) for c in dated) if any(independent(c) for c in dated) else None
 
         def impossible(c: Candidate) -> bool:   # publicado antes de que existiera la grabación
             return bool(first and (c.year or "").isdigit() and int(c.year) < first - 1)

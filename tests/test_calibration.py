@@ -408,3 +408,64 @@ def test_later_single_does_not_replace_the_album(tmp_path):
     r, plan = run_both(tmp_path, itunes, mb, norm_title="Butterfly", norm_artist="Crazy Town", duration_s=217)
     assert r.status == "matched" and r.candidate.album == "The Gift of Game"
     assert plan.actions[0].changes["year"] == [None, "1999"]
+
+
+# ---------- Biblioteca completa del usuario (71 M4A, 17-dic-2026) ----------
+
+def test_remaster_tags_do_not_hide_the_song():
+    from simply_music.matching import search_title, title_sim
+    assert search_title("To Be With You (2010 Remastered Version)") == "To Be With You"
+    assert search_title("Hold My Hand (2019 Remaster)") == "Hold My Hand"
+    assert search_title("California Love (Original Version) (feat. Roger Troutman & Dr. Dre)") == \
+        "California Love (feat. Roger Troutman & Dr. Dre)"
+    assert search_title("Higher - Remastered 2011") == "Higher"
+    assert search_title("Live and Let Die") == "Live and Let Die"
+    assert title_sim("Never Let You Go (2008 Remaster)", "Never Let You Go") == 1.0
+    assert title_sim("Hypnotize (2014 Remaster)", "Hypnotize [2016 Remaster]") == 1.0
+    assert title_sim("Hold My Hand (2019 Remaster)", "Hold My Hand (1990 Version)") < 0.85   # otra versión
+
+
+def test_remastered_title_matches_the_album(tmp_path):
+    """Third Eye Blind: el archivo dice '(2008 Remaster)'; iTunes, 'Never Let You Go' en 'Blue'."""
+    r, plan = _match(tmp_path, [_it("Blue", "1999", 4, 13, title="Never Let You Go", artist="Third Eye Blind",
+                                    ms=237_240)], "Never Let You Go (2008 Remaster)", "Third Eye Blind", 237)
+    assert r.status == "matched" and r.candidate.album == "Blue"
+
+
+def test_singles_collections_are_compilations():
+    assert is_compilation(Candidate("i", "x", album="Ace of Base: Singles of the 90s"))
+    assert is_compilation(Candidate("i", "x", album="The Singles 1992-2003"))
+    assert not is_compilation(Candidate("i", "x", album="Singles"))   # disco llamado así (soundtrack de 1992)... sin artista
+
+
+def test_album_remaster_beats_single_and_ep():
+    """The Sign: entre sencillo, EP y el álbum remasterizado, el álbum."""
+    ep = Candidate("i", "The Sign", album="The Sign (The Remixes) - EP", year="1993", track_count=5)
+    single = Candidate("i", "The Sign", album="The Sign - Single", year="1993", track_count=1)
+    remaster = Candidate("i", "The Sign", album="The Sign (2015 Remastered Version)", year="1993", track_count=13)
+    assert min([ep, single, remaster], key=preference) is remaster
+
+
+def test_earliest_known_date_decides_if_a_year_is_impossible(tmp_path):
+    """Hotstepper y Return of the Mack: un recopilatorio de 2002 dice '1a publicación 2000', pero el sencillo
+    de MusicBrainz es de 1994: se usa la fecha más antigua conocida, y 1994 es posible."""
+    itunes = [itunes_result("Here Comes the Hotstepper (Heartical Mix)", "Ini Kamoze", "Here Comes the Hotstepper",
+                            250_467, year="1994", track=3)]
+    itunes[0]["trackCount"] = 12
+    mb = _mb_compilations("Here Comes the Hotstepper (Heartical mix)", "Ini Kamoze", 250_800,
+                          [("Party Central", "2002", "2000"), ("Pop Toppers", "1999", "1999")])
+    mb["recordings"].append({"id": "s", "title": "Here Comes The Hotstepper (Heartical Mix)", "length": 253_000,
+                             "first-release-date": "1994", "artist-credit": [{"name": "Ini Kamoze"}],
+                             "releases": [mb_rel(9, "Here Comes The Hotstepper", kind="Single", count=6, date="1994")]})
+    r, plan = run_both(tmp_path, itunes, mb, norm_title="Here Comes the Hotstepper (Heartical Mix)",
+                       norm_artist="Ini Kamoze", duration_s=251)
+    assert r.status == "matched" and r.candidate.album == "Here Comes the Hotstepper"
+    assert plan.actions[0].changes["year"] == [None, "1994"]
+
+
+def test_truncated_m4a_says_it_is_incomplete(tmp_path, m4a):
+    from simply_music.scanner import scan
+    p = m4a(tmp_path / "in/Matchbox Twenty - Back 2 Good.m4a", seconds=20)
+    p.write_bytes(p.read_bytes()[:-50_000])                                # descarga cortada
+    tracks, errors = scan(tmp_path / "in")[:2]
+    assert tracks == [] and "incompleto" in errors[0][1]

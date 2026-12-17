@@ -30,7 +30,7 @@ DEFAULTS: dict = {
         "contact": "",            # obligatorio para conectarse: email o URL real
         "offline": False,
         "timeout_s": 10,
-        "retries": 2,
+        "retries": 3,             # MusicBrainz responde 503 cuando está ocupado
         "backoff_s": 1.0,
         "rate_limits_s": {"musicbrainz.org": 1.1, "itunes.apple.com": 3.1,
                           "coverartarchive.org": 0.5},

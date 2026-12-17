@@ -39,8 +39,11 @@ def _mp4_media_ranges(f, size: int) -> list[tuple[int, int]]:
             box_size, header = int.from_bytes(f.read(8), "big"), 16
         elif box_size == 0:                                 # hasta el final del archivo
             box_size = size - pos
-        if box_size < header or pos + box_size > size:
+        if box_size < header:
             raise UnsupportedAudioError("estructura MP4 dañada")
+        if pos + box_size > size:
+            missing = (pos + box_size - size) // 1024
+            raise UnsupportedAudioError(f"archivo incompleto: le faltan {missing} KB (¿descarga cortada?)")
         if kind == b"mdat":
             ranges.append((pos + header, pos + box_size))
         pos += box_size
