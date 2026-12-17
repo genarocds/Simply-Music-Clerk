@@ -1,0 +1,59 @@
+"""Puntuación de confianza (0–1) entre una pista local y un resultado de la API."""
+from __future__ import annotations
+
+import re
+from difflib import SequenceMatcher
+
+from .normalize import key, title_key
+from .providers import Candidate, Query
+
+
+def _ratio(a: str, b: str) -> float:
+    return SequenceMatcher(None, a, b).ratio() if a and b else 0.0
+
+
+def title_sim(a: str | None, b: str | None) -> float:
+    return _ratio(title_key(a), title_key(b))
+
+
+def artist_sim(a: str | None, b: str | None, separators: list[str]) -> float:
+    """'Bad Bunny feat. Drake' vs 'Bad Bunny & Drake': coinciden por el artista principal."""
+    split = re.compile("|".join(re.escape(s) for s in separators), re.I)
+
+    def first(x):
+        return split.split(x or "", maxsplit=1)[0]
+
+    return max(_ratio(key(a), key(b)), _ratio(key(first(a)), key(first(b))))
+
+
+def duration_sim(a: float | None, b: float | None) -> float | None:
+    if not a or not b:
+        return None
+    d = abs(a - b)
+    return 1.0 if d <= 2 else 0.8 if d <= 5 else 0.4 if d <= 10 else 0.0
+
+
+def score(q: Query, c: Candidate, separators: list[str]) -> float:
+    t = title_sim(q.title, c.title)
+    parts = [(0.5, t)]
+    artist = q.artist or q.album_artist
+    a = artist_sim(artist, c.artist, separators) if artist else None
+    if a is not None:
+        parts.append((0.3, a))
+    d = duration_sim(q.duration_s, c.duration_s)
+    if d is not None:
+        parts.append((0.15, d))
+    if q.album and c.album:
+        parts.append((0.05, title_sim(q.album, c.album)))
+    s = sum(w * v for w, v in parts) / sum(w for w, _ in parts)
+
+    # Topes de seguridad: un buen promedio no tapa un fallo grave.
+    if t < 0.7:
+        s = min(s, 0.5)               # otro título
+    if a is not None and a < 0.6:
+        s = min(s, 0.5)               # otro artista
+    if q.duration_s and c.duration_s and abs(q.duration_s - c.duration_s) > 15:
+        s = min(s, 0.6)               # otra versión (en vivo, remix, extendida)
+    if a is None:
+        s = min(s, 0.8)               # solo título: nunca se aplica sin revisión
+    return round(s, 3)

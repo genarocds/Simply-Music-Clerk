@@ -35,7 +35,7 @@ def test_bad_collab_mode_is_rejected(tmp_path):
 
 def test_track_missing_and_plan_summary():
     t = Track(path=Path("x.mp3"), title="Song", artist="A")
-    assert t.missing == ["album", "year", "track_no", "genre", "cover"]
+    assert t.missing == ["album", "album_artist", "year", "track_no", "genre", "cover"]
     plan = Plan()
     plan.add(Action(ActionType.COPY, Path("x.mp3"), Path("out/x.mp3")))
     plan.add(Action(ActionType.QUARANTINE, Path("y.mp3"), reason="dup"))

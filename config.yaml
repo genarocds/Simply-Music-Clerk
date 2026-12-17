@@ -1,10 +1,10 @@
-# Simply Music — configuración
+# Simply Music Clerk — configuración
 # Android (Termux): corre `termux-setup-storage` una vez para tener acceso a ~/storage/shared.
 # Tarjeta SD: usa /storage/XXXX-XXXX/... (Termux solo puede escribir en Android/data/com.termux de la SD).
 
-input_dir: ~/storage/shared/Music                 # NUNCA se modifica
-output_dir: ~/storage/shared/Music_Organizada     # aquí se copia la biblioteca limpia
-dry_run: true                       # true = solo reporte. Para aplicar: --apply
+input_dir: ~/storage/shared/Music                 # NUNCA se modifica (solo lectura para la app)
+output_dir: ~/storage/shared/Music_Organizada     # aquí se copia la biblioteca limpia (Fase 4)
+dry_run: true                                     # true = solo reporte
 
 duplicates:
   exact: true                       # mismo hash SHA-256 del flujo de audio
@@ -27,22 +27,38 @@ layout:
   without_album: "{artist}/{artist} - {title}.mp3"
   unknown_artist: "Artista Desconocido"
 
+network:
+  contact: ""                       # OBLIGATORIO para usar internet: tu email o URL real (lo exige MusicBrainz)
+  offline: false                    # true = solo usa la caché, no se conecta
+  timeout_s: 10
+  retries: 2                        # reintentos ante caída de red, 429 o 5xx
+  backoff_s: 1.0                    # espera 1 s, 2 s, 4 s... entre reintentos
+  rate_limits_s:                    # mínimo de segundos entre peticiones a cada servidor
+    musicbrainz.org: 1.1            # MusicBrainz exige ≤ 1 por segundo
+    itunes.apple.com: 3.1           # iTunes tolera ~20 por minuto
+    coverartarchive.org: 0.5
+
+cache:
+  dir: ~/.cache/simply-music        # nunca dentro de input_dir
+  ttl_days: 30                      # después se vuelve a consultar
+
 metadata:
   enabled: true
-  providers: [itunes, musicbrainz]  # en ese orden
-  only_fill_missing: true           # no pisa etiquetas que ya existen
-  min_match_score: 0.85
-  cache_file: .simply_music_cache.json
-  rate_limit_s: 1.1                 # MusicBrainz pide ≤1 petición/seg
-  user_agent: "SimplyMusic/0.1 (contacto@ejemplo.com)"
+  providers: [itunes, musicbrainz]  # en ese orden; MusicBrainz solo si iTunes no da un resultado seguro
+  itunes_country: US                # tienda de iTunes (Puerto Rico usa US)
+  overwrite_fields: []              # vacío = solo rellena lo que falta. Ej.: [genre, year]
+  min_match_score: 0.85             # desde aquí se propone el cambio
+  review_min_score: 0.60            # entre 0.60 y 0.85: solo se lista para revisión manual
 
 artwork:
   enabled: true
-  size_px: 1000
-  embed: true                       # etiqueta APIC
+  max_px: 1000                      # se reduce si es más grande
+  min_px: 300                       # se rechaza si es más pequeña
+  max_bytes: 10000000               # 10 MB máximo por descarga
+  embed: true                       # etiqueta APIC en el MP3 (sobre la copia)
   save_cover_jpg: true              # cover.jpg en la carpeta del álbum
-  replace_existing: false
+  replace_existing: false           # true = reemplaza carátulas ya incrustadas
 
 logging:
-  audit_log: simply_music_audit.jsonl   # una línea por acción, permite revertir
+  audit_log: simply_music_audit.jsonl
   report_csv: simply_music_report.csv
