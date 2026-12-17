@@ -89,3 +89,12 @@ def test_undo_hint_names_the_output_and_wrong_output_is_explained(tmp_path, m4a,
     run_id = hint.split()[3]
     assert cli.main(["undo", run_id, "--output", str(tmp_path / "otra")]) == 1
     assert "--output" in capsys.readouterr().out
+
+
+def test_excluded_names_are_not_scanned(tmp_path, m4a):
+    m4a(tmp_path / "in/Pandora Alternative - Curator Message.m4a")
+    m4a(tmp_path / "in/Artista - Canción.m4a", seed=2)
+    tracks, errors = scan(tmp_path / "in", exclude=["*curator message*"])
+    assert [t.path.name for t in tracks] == ["Artista - Canción.m4a"] and errors == []
+    from simply_music.config import load_config
+    assert load_config(None)["exclude"] == ["*Curator Message*"]

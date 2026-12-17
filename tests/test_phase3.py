@@ -293,14 +293,14 @@ def test_incorrect_results_are_rejected(tmp_path):
     assert r.status == "no_match" and plan.actions == []
 
 
-def test_tied_results_with_different_albums_need_review(tmp_path):
+def test_tied_results_with_different_albums_take_the_first_and_say_so(tmp_path):
     a = itunes_result("Tití Me Preguntó", "Bad Bunny", "Un Verano Sin Ti", 243_700, year="2022")
     b = itunes_result("Tití Me Preguntó", "Bad Bunny", "Otro Disco", 243_700, year="2022")
     e, _ = make_enricher(tmp_path, {"itunes.apple.com": FakeResponse(body={"results": [a, b]}),
                                     "musicbrainz.org": FakeResponse(body={"recordings": []})})
     plan = Plan()
     [r] = e.enrich([track(title="Tití Me Preguntó", artist="Bad Bunny")], plan)
-    assert r.status == "review" and "empatados" in r.message and plan.actions == []
+    assert r.status == "matched" and r.candidate.album == "Un Verano Sin Ti" and "Otro Disco" in r.message
     assert r.alternatives and r.alternatives[0][1].album == "Otro Disco"
 
 

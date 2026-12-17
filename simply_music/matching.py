@@ -12,8 +12,20 @@ def _ratio(a: str, b: str) -> float:
     return SequenceMatcher(None, a, b).ratio() if a and b else 0.0
 
 
+# "(2019 Remaster)", "[2014 Remaster]", "(2010 Remastered Version)", "- Remastered 2011", "(Original Version)":
+# es la misma grabación; con la etiqueta, iTunes no la encuentra o el título deja de parecerse.
+_REMASTER_TAG = re.compile(
+    r"\s*(?:[(\[]\s*(?:\d{4}\s+)?(?:digital(?:ly)?\s+)?remaster(?:ed)?(?:\s+\d{4})?(?:\s+version)?\s*[)\]]"
+    r"|[(\[]\s*original version\s*[)\]]"
+    r"|\s+-\s+(?:\d{4}\s+)?remaster(?:ed)?(?:\s+\d{4})?(?:\s+version)?\s*$)", re.I)
+
+
+def search_title(title: str | None) -> str | None:
+    return _REMASTER_TAG.sub("", title).strip() if title else title
+
+
 def title_sim(a: str | None, b: str | None) -> float:
-    return _ratio(title_key(a), title_key(b))
+    return _ratio(title_key(search_title(a)), title_key(search_title(b)))
 
 
 def artist_sim(a: str | None, b: str | None, separators: list[str]) -> float:
@@ -67,7 +79,7 @@ _SINGLE = re.compile(r"\s+-\s+(single|ep)\s*$", re.I)
 _COMPILATION = re.compile(
     r"\b(greatest hits|grandes [eé]xitos|[eé]xitos|best of|lo mejor de|essentials?|collection|"
     r"colecci[oó]n|antolog[ií]a|compilation|recopilaci[oó]n|presents|vol\.?\s*\d+|(super|mega)?hits|"
-    r"the very best|mix)\b", re.I)
+    r"the very best|mix|the singles|singles (?:of|collection|box))\b", re.I)
 
 
 def album_core(album: str | None) -> str:
@@ -122,8 +134,8 @@ def is_compilation(c: Candidate) -> bool:
 
 def preference(c: Candidate, live_ok: bool = False) -> tuple:
     """Entre resultados empatados: álbum de estudio antes que recopilatorio, de estudio antes que en vivo
-    (salvo que la pista sea en vivo), original antes que
-    reedición, álbum antes que sencillo/EP, edición normal antes que Deluxe/Bonus y, por último, la publicación más antigua."""
+    (salvo que la pista sea en vivo), álbum antes que sencillo/EP (aunque el álbum sea una remasterización),
+    original antes que reedición, edición normal antes que Deluxe/Bonus y, por último, la publicación más antigua."""
     year = int(c.year) if (c.year or "").isdigit() else 9999
-    return (is_compilation(c), is_live_album(c) != live_ok, is_reissue(c), is_short_release(c),
+    return (is_compilation(c), is_live_album(c) != live_ok, is_short_release(c), is_reissue(c),
             bool(_EDITION.search(c.album or "")), year)

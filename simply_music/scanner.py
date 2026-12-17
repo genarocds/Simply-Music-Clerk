@@ -1,6 +1,7 @@
 """Escaneo recursivo de .mp3 y .m4a: etiquetas (ID3 / MP4) + datos técnicos + hash del audio."""
 from __future__ import annotations
 
+import fnmatch
 import hashlib
 import os
 import stat
@@ -38,8 +39,11 @@ def _mp4_media_ranges(f, size: int) -> list[tuple[int, int]]:
             box_size, header = int.from_bytes(f.read(8), "big"), 16
         elif box_size == 0:                                 # hasta el final del archivo
             box_size = size - pos
-        if box_size < header or pos + box_size > size:
+        if box_size < header:
             raise UnsupportedAudioError("estructura MP4 dañada")
+        if pos + box_size > size:
+            missing = (pos + box_size - size) // 1024
+            raise UnsupportedAudioError(f"archivo incompleto: le faltan {missing} KB (¿descarga cortada?)")
         if kind == b"mdat":
             ranges.append((pos + header, pos + box_size))
         pos += box_size
@@ -179,7 +183,7 @@ def read_track(path: str | Path) -> Track:
     )
 
 
-def scan(input_dir: str | Path, progress=None) -> tuple[list[Track], list[tuple[Path, str]]]:
+def scan(input_dir: str | Path, progress=None, exclude=()) -> tuple[list[Track], list[tuple[Path, str]]]:
     """Devuelve (pistas leídas, errores). Un archivo dañado se reporta y no detiene el escaneo.
     Enlaces simbólicos: no se siguen (ni carpetas ni archivos), así nada fuera de input_dir entra al plan."""
     input_dir = Path(input_dir)
@@ -197,6 +201,8 @@ def scan(input_dir: str | Path, progress=None) -> tuple[list[Track], list[tuple[
         dirs.sort()
         for name in sorted(files):
             if not name.lower().endswith(AUDIO_EXTENSIONS):
+                continue
+            if any(fnmatch.fnmatch(name.lower(), pat.lower()) for pat in exclude):
                 continue
             p = Path(root) / name
             try:

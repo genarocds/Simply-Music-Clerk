@@ -10,6 +10,7 @@ DEFAULTS: dict = {
     "input_dir": "~/storage/shared/Music",
     "output_dir": "~/storage/shared/Music_Organizada",
     "dry_run": True,
+    "exclude": ["*Curator Message*"],   # nombres de archivo que no son canciones (mensajes de Pandora)
     "duplicates": {
         "exact": True, "similar": True, "duration_tolerance_s": 2,
         "keep_priority": ["bitrate", "size", "mtime", "path"],
@@ -29,7 +30,7 @@ DEFAULTS: dict = {
         "contact": "",            # obligatorio para conectarse: email o URL real
         "offline": False,
         "timeout_s": 10,
-        "retries": 2,
+        "retries": 3,             # MusicBrainz responde 503 cuando está ocupado
         "backoff_s": 1.0,
         "rate_limits_s": {"musicbrainz.org": 1.1, "itunes.apple.com": 3.1,
                           "coverartarchive.org": 0.5},

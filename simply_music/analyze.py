@@ -22,7 +22,8 @@ def _say(msg: str) -> None:
 
 
 def analyze(cfg: dict, enricher: Enricher | None = None, progress: bool = False):
-    tracks, errors = scan(cfg["input_dir"], progress=(lambda n: _say(f"Escaneando... {n}")) if progress else None)
+    tracks, errors = scan(cfg["input_dir"], progress=(lambda n: _say(f"Escaneando... {n}")) if progress else None,
+                          exclude=cfg["exclude"])
     normalize_tracks(tracks, cfg)
     groups = find_duplicates(tracks, cfg)
     plan, results = Plan(), []
