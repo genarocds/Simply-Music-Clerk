@@ -105,8 +105,18 @@ class Executor:
         self.cfg = cfg
         self.out: Path = cfg["output_dir"]
         self.protected = [cfg["input_dir"]]
-        self.run_id = run_id or new_run_id()
         self.log = audit_log_for(cfg)
+        self.run_id = run_id or self._unique_run_id()
+
+    def _unique_run_id(self) -> str:
+        """Dos corridas en el mismo segundo compartirían identificador y 'undo' desharía las dos."""
+        used = {e.get("run") for e in self.log.entries()}
+        base = rid = new_run_id()
+        n = 2
+        while rid in used:
+            rid = f"{base}-{n}"
+            n += 1
+        return rid
 
     def _place(self, tmp: Path, target: Path) -> None:
         if target.exists():   # alguien lo creó entre el plan y ahora: no se pisa

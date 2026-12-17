@@ -378,3 +378,21 @@ def test_config_local_is_preferred(tmp_path, mp3, monkeypatch, capsys):
     monkeypatch.chdir(tmp_path)
     assert cli.main(["--no-metadata"]) == 0
     assert "SIMULACIÓN" in capsys.readouterr().out
+
+
+def test_runs_in_the_same_second_get_different_ids(tmp_path, mp3, monkeypatch):
+    """Encontrado al organizar por partes: dos corridas seguidas compartían identificador."""
+    import simply_music.executor as ex
+    monkeypatch.setattr(ex, "new_run_id", lambda: "20261217-063104")
+    mp3(tmp_path / "in/a.mp3", seed=1, title="a", artist="x")
+    cfg = offline_cfg(tmp_path)
+    plan, _, _ = plan_for(cfg)
+    first = Executor(cfg)
+    first.run(plan)
+    mp3(tmp_path / "in/b.mp3", seed=2, title="b", artist="x")
+    plan2, _, _ = plan_for(cfg)
+    second = Executor(cfg)
+    second.run(plan2)
+    assert (first.run_id, second.run_id) == ("20261217-063104", "20261217-063104-2")
+    undo(cfg, second.run_id, apply=True)
+    assert (cfg["output_dir"] / "x/x - a.mp3").exists() and not (cfg["output_dir"] / "x/x - b.mp3").exists()
