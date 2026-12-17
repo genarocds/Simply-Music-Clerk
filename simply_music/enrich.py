@@ -66,7 +66,7 @@ class Enricher:
         self.providers = [built[name]() for name in m["providers"]]
 
     @classmethod
-    def from_config(cls, cfg: dict, http: HttpClient | None = None) -> "Enricher":
+    def from_config(cls, cfg: dict, http: HttpClient | None = None) -> Enricher:
         http = http or HttpClient.from_config(cfg)
         cache = JsonCache(cfg["cache"]["dir"] / "metadata.json", cfg["cache"]["ttl_days"] * 86400)
         return cls(cfg, http, cache, ArtworkFetcher.from_config(cfg, http))

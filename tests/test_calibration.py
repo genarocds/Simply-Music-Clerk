@@ -2,13 +2,12 @@
 from pathlib import Path
 
 import pytest
+from fakes import FakeResponse, image_bytes, itunes_result
+from test_phase3 import make_enricher
 
 from simply_music.matching import album_core, is_compilation, preference
 from simply_music.models import Plan, Track
 from simply_music.providers import Candidate, MusicBrainzProvider
-
-from fakes import FakeResponse, image_bytes, itunes_result
-from test_phase3 import make_enricher
 
 MB_EMPTY = {"musicbrainz.org": FakeResponse(body={"recordings": []})}
 

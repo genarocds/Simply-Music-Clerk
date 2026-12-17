@@ -85,7 +85,7 @@ class ArtworkFetcher:
         self.max_px, self.min_px, self.max_bytes = max_px, min_px, max_bytes
 
     @classmethod
-    def from_config(cls, cfg: dict, http: HttpClient) -> "ArtworkFetcher":
+    def from_config(cls, cfg: dict, http: HttpClient) -> ArtworkFetcher:
         a = cfg["artwork"]
         return cls(http, cfg["cache"]["dir"], a["max_px"], a["min_px"], a["max_bytes"])
 

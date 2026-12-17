@@ -38,7 +38,7 @@ class HttpClient:
         self._last: dict[str, float] = {}
 
     @classmethod
-    def from_config(cls, cfg: dict, **kw) -> "HttpClient":
+    def from_config(cls, cfg: dict, **kw) -> HttpClient:
         n = cfg["network"]
         ua = "SimplyMusicClerk/{} ( {} )".format(
             __version__, "offline" if n["offline"] else require_contact(cfg))

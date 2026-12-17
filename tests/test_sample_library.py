@@ -5,11 +5,11 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 from make_sample_library import SAMPLES, build  # noqa: E402
+from test_phase3 import make_cfg
 
 from simply_music.dedupe import find_duplicates
 from simply_music.normalize import normalize_tracks
 from simply_music.scanner import scan
-from test_phase3 import make_cfg
 
 
 @pytest.fixture(scope="module")
