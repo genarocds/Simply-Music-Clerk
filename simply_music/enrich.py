@@ -2,18 +2,21 @@
 No escribe en ningún MP3. Los cambios se aplican en la Fase 4, sobre copias."""
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from .artwork import ArtworkError, ArtworkFetcher
 from .cache import JsonCache
 from .http import HttpClient, HttpError, OfflineError
-from .matching import score
+from .matching import album_sim, is_compilation, preference, score
 from .models import Action, ActionType, Plan, Track
-from .normalize import clean, key
+from .normalize import clean
 from .providers import Candidate, ITunesProvider, MusicBrainzProvider, Query
 
 FIELDS = ("title", "artist", "album", "album_artist", "year", "track_no", "genre")
+TRACK_FIELDS = ("title", "artist", "genre")   # no dependen de en qué disco salió la canción
 AMBIGUITY_GAP = 0.02
+SAME_ALBUM = 0.8
+SAVE_EVERY = 25   # si Android cierra Termux a mitad, se pierde como mucho este número de consultas
 
 
 @dataclass
@@ -24,6 +27,7 @@ class MatchResult:
     candidate: Candidate | None = None
     alternatives: list[tuple[float, Candidate]] = field(default_factory=list)
     message: str = ""
+    track_only: bool = False   # la canción es segura pero el disco no: nada de álbum, año, pista ni carátula
 
 
 def query_for(t: Track, unknown_artist: str) -> Query:
@@ -32,10 +36,10 @@ def query_for(t: Track, unknown_artist: str) -> Query:
                  album=t.album, album_artist=t.album_artist, duration_s=t.duration_s or None)
 
 
-def propose_tags(t: Track, c: Candidate, overwrite: set[str]) -> dict[str, list]:
+def propose_tags(t: Track, c: Candidate, overwrite: set[str], fields=FIELDS) -> dict[str, list]:
     """Solo campos vacíos, salvo los que el usuario autorizó en overwrite_fields."""
     changes = {}
-    for f in FIELDS:
+    for f in fields:
         new = getattr(c, f)
         if new in (None, ""):
             continue
@@ -67,17 +71,95 @@ class Enricher:
         cache = JsonCache(cfg["cache"]["dir"] / "metadata.json", cfg["cache"]["ttl_days"] * 86400)
         return cls(cfg, http, cache, ArtworkFetcher.from_config(cfg, http))
 
-    def _ambiguous(self, t: Track, ranked: list[tuple[float, Candidate]]) -> bool:
-        """Dos resultados casi empatados que cambiarían las etiquetas de forma distinta."""
-        best_score, best = ranked[0]
-        mine = propose_tags(t, best, self.overwrite)
-        return any(s >= best_score - AMBIGUITY_GAP and propose_tags(t, c, self.overwrite) != mine
-                   for s, c in ranked[1:])
+    def _decide(self, t: Track, ranked: list[tuple[float, Candidate]]) -> MatchResult:
+        """La puntuación dice si es la CANCIÓN correcta; aquí se decide si también es el DISCO correcto."""
+        top, first = ranked[0]
+        alts = ranked[1:4]
+        if top < self.review_score:
+            return MatchResult(t, "no_match", top, first, alts, "ningún resultado se parece lo suficiente")
+        if top < self.min_score:
+            return MatchResult(t, "review", top, first, alts, "confianza insuficiente")
+        sure = [(s, c) for s, c in ranked if s >= self.min_score]
+
+        track_only = False
+        if t.album:   # el usuario ya dice en qué disco está: se busca ese disco
+            same = [(s, c) for s, c in sure if album_sim(t.album, c.album) >= SAME_ALBUM]
+            if same:
+                sure = same
+            else:
+                track_only = True
+        near = [(s, c) for s, c in sure if s >= sure[0][0] - AMBIGUITY_GAP]
+        near.sort(key=lambda x: (preference(x[1]), -x[0]))
+        best_score, best = near[0]
+        others = [x for x in ranked if x[1] is not best][:3]
+        fields = TRACK_FIELDS if track_only else FIELDS
+
+        if not track_only and is_compilation(best):
+            return MatchResult(t, "review", best_score, best, others,
+                               "solo aparece en recopilatorios: álbum y año dudosos")
+        mine = propose_tags(t, best, self.overwrite, fields)
+        if any(preference(c) == preference(best) and propose_tags(t, c, self.overwrite, fields) != mine
+               for _, c in near[1:]):
+            return MatchResult(t, "review", best_score, best, others, "resultados empatados con datos distintos")
+        msg = "el disco no coincide con tu etiqueta de álbum: solo título, artista y género" if track_only else ""
+        return MatchResult(t, "matched", best_score, best, others, msg, track_only)
+
+    def _confirm_album(self, t: Track, q: Query, r: MatchResult,
+                       ranked: list[tuple[float, Candidate]]) -> MatchResult:
+        """iTunes sabe bien QUÉ canción es, pero a veces elige una reedición o un recopilatorio.
+        MusicBrainz sabe cuál fue el disco ORIGINAL. Solo se consulta si el MP3 no trae álbum."""
+        mb = next((p for p in self.providers if p.name == "musicbrainz"), None)
+        if t.album or r.track_only or r.candidate.source == "musicbrainz" or mb is None:
+            return r
+        try:
+            found = mb.search(q)
+        except (OfflineError, HttpError):
+            return r   # sin confirmación se queda lo de iTunes, que ya pasó todos los filtros
+        sure = [c for c in found if score(q, c, self.separators) >= self.min_score]
+        if not sure:
+            return r
+        original = min(sure, key=preference)
+        years = [int(c.first_year) for c in sure if (c.first_year or "").isdigit()]
+        first = min(years) if years else None
+
+        if not is_compilation(original):
+            same = [(s, c) for s, c in ranked
+                    if s >= self.min_score and c.source != "musicbrainz"
+                    and album_sim(c.album, original.album) >= SAME_ALBUM]
+            if same:   # iTunes también tiene el disco original: se usa (trae género y carátula buena)
+                s, c = min(same, key=lambda x: (preference(x[1]), -x[0]))
+                if c is r.candidate:
+                    return r
+                return MatchResult(t, "matched", s, c, [x for x in ranked if x[1] is not c][:3],
+                                   f"disco confirmado con MusicBrainz: {original.album}")
+            if album_sim(r.candidate.album, original.album) < SAME_ALBUM:
+                # iTunes no tiene el original: se toma el de MusicBrainz, conservando el género de iTunes.
+                c = replace(original, genre=original.genre or r.candidate.genre)
+                return MatchResult(t, "matched", score(q, c, self.separators), c,
+                                   [(r.score, r.candidate)] + r.alternatives[:2],
+                                   f"iTunes proponía '{r.candidate.album}'; MusicBrainz indica el original")
+        def impossible(c: Candidate) -> bool:   # publicado antes de que existiera la grabación
+            return bool(first and (c.year or "").isdigit() and int(c.year) < first - 1)
+
+        if not impossible(r.candidate):
+            return r
+        valid = [(s, c) for s, c in ranked
+                 if s >= self.min_score and c.source != "musicbrainz" and not impossible(c)]
+        if valid:
+            s, c = min(valid, key=lambda x: (preference(x[1]), -x[0]))
+            if not is_compilation(c):
+                return MatchResult(t, "matched", s, c, [x for x in ranked if x[1] is not c][:3],
+                                   f"descartado '{r.candidate.album}' ({r.candidate.year}): "
+                                   f"la grabación es de {first} según MusicBrainz")
+        return MatchResult(t, "review", r.score, r.candidate, r.alternatives,
+                           f"iTunes dice {r.candidate.year}, pero la grabación es de {first} según MusicBrainz")
 
     def match(self, t: Track) -> MatchResult:
         q = query_for(t, self.unknown)
         if not q.title:
             return MatchResult(t, "no_query", message="sin título ni nombre de archivo útil")
+        if not q.artist and not q.album_artist:
+            return MatchResult(t, "no_match", message="sin artista: no se busca solo por título para no adivinar")
         ranked: list[tuple[float, Candidate]] = []
         errors, offline = [], False
         for p in self.providers:
@@ -91,26 +173,22 @@ class Enricher:
                 continue
             ranked += [(score(q, c, self.separators), c) for c in found]
             ranked.sort(key=lambda x: -x[0])
-            if ranked and ranked[0][0] >= self.min_score and not self._ambiguous(t, ranked):
+            if ranked and self._decide(t, ranked).status == "matched":
                 break   # el primario ya dio un resultado seguro: no se molesta al secundario
         if not ranked:
             status = "offline" if offline else "error" if errors else "no_match"
             return MatchResult(t, status, message="; ".join(errors))
-        best_score, best = ranked[0]
-        if best_score >= self.min_score and not self._ambiguous(t, ranked):
-            status, msg = "matched", ""
-        elif best_score >= self.review_score:
-            status = "review"
-            msg = "resultados empatados con datos distintos" if best_score >= self.min_score \
-                else "confianza insuficiente"
-        else:
-            status, msg = "no_match", "ningún resultado se parece lo suficiente"
-        return MatchResult(t, status, best_score, best, ranked[1:4], "; ".join(errors + [msg] if msg else errors))
+        r = self._decide(t, ranked)
+        if r.status == "matched":
+            r = self._confirm_album(t, q, r, ranked)
+        if errors:
+            r.message = "; ".join(errors + ([r.message] if r.message else []))
+        return r
 
     def _artwork_for(self, result: MatchResult):
         """Carátula del mejor resultado; si falla, de otro resultado seguro del mismo álbum."""
         options = [result.candidate] + [c for s, c in result.alternatives
-                                        if s >= self.min_score and key(c.album) == key(result.candidate.album)]
+                                        if s >= self.min_score and album_sim(c.album, result.candidate.album) >= 0.99]
         errors = []
         for c in options:
             if not c.artwork_url:
@@ -121,25 +199,36 @@ class Enricher:
                 errors.append(f"{c.source}: {e or 'sin conexión'}")
         return None, "; ".join(errors) or "sin carátula disponible"
 
-    def enrich(self, tracks: list[Track], plan: Plan, skip: set | None = None) -> list[MatchResult]:
+    def enrich(self, tracks: list[Track], plan: Plan, skip: set | None = None,
+               progress=None) -> list[MatchResult]:
         a = self.cfg["artwork"]
         results = []
         try:
-            for t in tracks:
+            for i, t in enumerate(tracks, 1):
+                if progress:
+                    progress(i, len(tracks))
+                if i % SAVE_EVERY == 0:
+                    self.cache.save()
                 wants_cover = a["enabled"] and (not t.has_cover or a["replace_existing"])
                 wants_tags = any(getattr(t, f) in (None, "") for f in FIELDS) or bool(self.overwrite)
                 if (skip and t.path in skip) or not (wants_cover or wants_tags):
                     results.append(MatchResult(t, "skipped"))
                     continue
-                r = self.match(t)
+                try:
+                    r = self.match(t)
+                except Exception as e:   # un dato raro en una pista no echa a perder horas de consultas
+                    r = MatchResult(t, "error", message=f"error inesperado: {type(e).__name__}: {e}")
                 results.append(r)
                 if r.status != "matched":
                     continue
                 reason = f"{r.candidate.source} ({r.score:.2f})"
-                changes = propose_tags(t, r.candidate, self.overwrite)
+                changes = propose_tags(t, r.candidate, self.overwrite,
+                                       TRACK_FIELDS if r.track_only else FIELDS)
                 if changes:
                     plan.add(Action(ActionType.TAG, t.path, reason=reason, changes=changes))
-                if wants_cover:
+                if wants_cover and r.track_only:
+                    r.message += "; carátula: no se propone (el disco no coincide)"
+                elif wants_cover:
                     art, err = self._artwork_for(r)
                     if art:
                         plan.add(Action(ActionType.COVER, t.path, reason=reason, changes={

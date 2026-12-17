@@ -57,3 +57,49 @@ def score(q: Query, c: Candidate, separators: list[str]) -> float:
     if a is None:
         s = min(s, 0.8)               # solo título: nunca se aplica sin revisión
     return round(s, 3)
+
+
+# ---------- Elegir la edición correcta entre resultados de la misma canción ----------
+
+_EDITION = re.compile(r"\s*[(\[][^)\]]*\b(deluxe|bonus|remaster(ed)?|edition|edici[oó]n|version|versi[oó]n|"
+                      r"expanded|anniversary|aniversario|special|especial)\b[^)\]]*[)\]]", re.I)
+_SINGLE = re.compile(r"\s+-\s+(single|ep)\s*$", re.I)
+_COMPILATION = re.compile(
+    r"\b(greatest hits|grandes [eé]xitos|[eé]xitos|best of|lo mejor de|essentials?|collection|"
+    r"colecci[oó]n|antolog[ií]a|compilation|recopilaci[oó]n|presents|vol\.?\s*\d+|hits|"
+    r"the very best|mix)\b", re.I)
+
+
+def album_core(album: str | None) -> str:
+    """'Barrio Fino (Deluxe Version)' y 'Barrio Fino - Single' -> 'Barrio Fino'."""
+    return _SINGLE.sub("", _EDITION.sub("", album or "")).strip()
+
+
+def album_sim(a: str | None, b: str | None) -> float:
+    return _ratio(key(album_core(a)), key(album_core(b)))
+
+
+_YEAR_IN_NAME = re.compile(r"\b(19[5-9]\d|20[0-4]\d)\b")
+
+
+def is_short_release(c: Candidate) -> bool:
+    """Sencillo o EP: por el nombre, por el tipo de MusicBrainz o por tener menos de 5 pistas."""
+    return (bool(_SINGLE.search(c.album or "")) or c.release_kind in ("single", "ep")
+            or (c.track_count is not None and c.track_count < 5))
+
+
+def is_reissue(c: Candidate) -> bool:
+    """'VERANO GASOLINA 2024' con canción de 2004: el año del nombre no es el de la canción."""
+    m = _YEAR_IN_NAME.search(c.album or "")
+    return bool(m and (c.year or "").isdigit() and abs(int(m.group()) - int(c.year)) > 1)
+
+
+def is_compilation(c: Candidate) -> bool:
+    return c.compilation or bool(_COMPILATION.search(c.album or ""))
+
+
+def preference(c: Candidate) -> tuple:
+    """Entre resultados empatados: álbum de estudio antes que recopilatorio, original antes que
+    reedición, álbum antes que sencillo/EP, edición normal antes que Deluxe/Bonus y, por último, la publicación más antigua."""
+    year = int(c.year) if (c.year or "").isdigit() else 9999
+    return (is_compilation(c), is_reissue(c), is_short_release(c), bool(_EDITION.search(c.album or "")), year)

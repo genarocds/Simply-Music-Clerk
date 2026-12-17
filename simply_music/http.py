@@ -69,7 +69,9 @@ class HttpClient:
                 r = self.session.get(url, params=params, timeout=self.timeout_s, stream=stream,
                                      headers={"User-Agent": self.user_agent})
             except (requests.Timeout, requests.ConnectionError) as e:
-                last = HttpError(f"{type(e).__name__}: {e}")
+                last = HttpError(f"{type(e).__name__}: {e}")   # transitorio: se reintenta
+            except requests.RequestException as e:
+                raise HttpError(f"{type(e).__name__}: {e}") from e   # URL mala, bucle de redirección...
             else:
                 if r.status_code == 200:
                     return r
@@ -103,7 +105,7 @@ class HttpClient:
                 if len(data) > max_bytes:
                     raise HttpError(f"archivo demasiado grande (> {max_bytes} bytes)")
             return bytes(data)
-        except (requests.Timeout, requests.ConnectionError) as e:
-            raise HttpError(f"descarga interrumpida: {e}") from e
+        except requests.RequestException as e:
+            raise HttpError(f"descarga interrumpida: {type(e).__name__}: {e}") from e
         finally:
             r.close()

@@ -4,9 +4,14 @@ Solo se usa sobre COPIAS en output_dir (Fase 4). Cada función recibe las carpet
 y se niega a tocar cualquier archivo dentro de ellas: input_dir es de solo lectura para la app."""
 from __future__ import annotations
 
+import os
+import shutil
+import tempfile
 from pathlib import Path
 
 from mutagen.id3 import APIC, ID3, TALB, TCON, TDRC, TIT2, TPE1, TPE2, TRCK, ID3NoHeaderError
+
+from .cache import atomic_write_bytes
 
 FRAMES = {"title": TIT2, "artist": TPE1, "album": TALB, "album_artist": TPE2,
           "year": TDRC, "track_no": TRCK, "genre": TCON}
@@ -32,8 +37,21 @@ def _load(path: Path) -> ID3:
         return ID3()
 
 
-def _save(tags: ID3, path: Path) -> None:
-    tags.save(path, v2_version=3)   # ID3v2.3: lo leen todos los reproductores de Android; tildes en UTF-16
+def _save_atomic(tags: ID3, path: Path) -> None:
+    """mutagen reescribe el archivo en su sitio; si se corta a mitad, el MP3 queda dañado.
+    Se edita una copia temporal y se cambia de golpe."""
+    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix="." + path.name + ".", suffix=".tmp")
+    os.close(fd)
+    try:
+        shutil.copy2(path, tmp)
+        tags.save(tmp, v2_version=3)   # ID3v2.3: lo leen todos los reproductores de Android; tildes en UTF-16
+        with open(tmp, "r+b") as f:    # a disco antes del cambio: si se va la batería, no queda un MP3 vacío
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp, path)
+    except BaseException:
+        Path(tmp).unlink(missing_ok=True)
+        raise
 
 
 def apply_tags(path, changes: dict[str, list], protected: list[Path]) -> None:
@@ -43,7 +61,7 @@ def apply_tags(path, changes: dict[str, list], protected: list[Path]) -> None:
     for field, (_old, new) in changes.items():
         frame = FRAMES[field]
         tags.setall(frame.__name__, [frame(encoding=3, text=[str(new)])])
-    _save(tags, p)
+    _save_atomic(tags, p)
 
 
 def embed_cover(path, jpeg: bytes, protected: list[Path], replace: bool = False) -> bool:
@@ -54,7 +72,7 @@ def embed_cover(path, jpeg: bytes, protected: list[Path], replace: bool = False)
         return False
     tags.delall("APIC")
     tags.add(APIC(encoding=3, mime="image/jpeg", type=3, desc="Cover", data=jpeg))
-    _save(tags, p)
+    _save_atomic(tags, p)
     return True
 
 
@@ -62,5 +80,5 @@ def write_cover_jpg(folder, jpeg: bytes, protected: list[Path], replace: bool = 
     target = guard(Path(folder) / "cover.jpg", protected)
     if target.exists() and not replace:
         return False
-    target.write_bytes(jpeg)
+    atomic_write_bytes(target, jpeg)
     return True

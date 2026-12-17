@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import hashlib
 import os
+import stat
 from pathlib import Path
 
 from mutagen.mp3 import MP3
@@ -87,8 +88,9 @@ def read_track(path: str | Path) -> Track:
     )
 
 
-def scan(input_dir: str | Path) -> tuple[list[Track], list[tuple[Path, str]]]:
-    """Devuelve (pistas leídas, errores). Un archivo dañado se reporta y no detiene el escaneo."""
+def scan(input_dir: str | Path, progress=None) -> tuple[list[Track], list[tuple[Path, str]]]:
+    """Devuelve (pistas leídas, errores). Un archivo dañado se reporta y no detiene el escaneo.
+    Enlaces simbólicos: no se siguen (ni carpetas ni archivos), así nada fuera de input_dir entra al plan."""
     input_dir = Path(input_dir)
     if not input_dir.is_dir():
         raise FileNotFoundError(f"no existe la carpeta {input_dir}")
@@ -107,7 +109,16 @@ def scan(input_dir: str | Path) -> tuple[list[Track], list[tuple[Path, str]]]:
                 continue
             p = Path(root) / name
             try:
+                st = os.lstat(p)
+                if stat.S_ISLNK(st.st_mode):
+                    errors.append((p, "enlace simbólico omitido"))
+                    continue
+                if not stat.S_ISREG(st.st_mode):   # una tubería (FIFO) llamada .mp3 colgaría la lectura
+                    errors.append((p, "no es un archivo normal, omitido"))
+                    continue
                 tracks.append(read_track(p))
+                if progress and len(tracks) % 50 == 0:
+                    progress(len(tracks))
             except Exception as e:  # mutagen lanza varios tipos; todos significan "no se pudo leer"
                 errors.append((p, f"{type(e).__name__}: {e}"))
     return tracks, errors
