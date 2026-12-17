@@ -279,6 +279,7 @@ python -m pytest -q
 |---|---|
 | `python -m pytest -q` en Termux (Fase 3) | 56/56 pasaron |
 | `python -m pytest -q` en Termux, rama `main` (Fases 1–3) | 123/123 pasaron |
+| Fase 4 en Termux con la muestra: `pip install .`, simulación, `--apply`, `undo` y nuevo `--apply` | 12 copias en carpetas Artista/Álbum correctas, 3 en cuarentena, 8 `cover.jpg`; `undo` movió los 22 archivos a la papelera; muestra original intacta |
 | Biblioteca sintética (`tools/make_sample_library.py`) con iTunes y MusicBrainz **reales** | 15 pistas, 3 grupos de duplicados, 9 `matched` (todas correctas, verificadas a mano), 3 `no_match`, 0 en revisión, ningún archivo modificado |
 
 ### 3. Pendiente en Android/Termux (lo debe hacer el usuario)
@@ -286,8 +287,6 @@ python -m pytest -q
 Ninguna de estas cosas se puede comprobar desde Linux CI:
 
 - [ ] Volver a correr `python -m pytest -q` en Termux con la versión actual de esta rama (incluye la Fase 4).
-- [ ] `pip install .` en Termux y comprobar que existe el comando `simply-music`.
-- [ ] Fase 4 con la muestra: simular, `--apply`, `runs` y `undo` (Parte C de [docs/PRUEBA_REAL.md](docs/PRUEBA_REAL.md)).
 - [ ] Permiso de almacenamiento: `termux-setup-storage` y `ls "$HOME/storage/shared/"`. Requiere Termux de F-Droid.
 - [ ] Prueba con **copias** de 10–20 canciones reales (Parte B de [docs/PRUEBA_REAL.md](docs/PRUEBA_REAL.md)), incluida la comprobación `md5sum` antes y después.
 - [ ] Nombres de archivo con tildes y ñ guardados por otras apps de Android.
