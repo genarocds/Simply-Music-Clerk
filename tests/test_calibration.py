@@ -4,7 +4,7 @@ from pathlib import Path
 import pytest
 
 from simply_music.matching import album_core, is_compilation, preference
-from simply_music.models import ActionType, Plan, Track
+from simply_music.models import Plan, Track
 from simply_music.providers import Candidate, MusicBrainzProvider
 
 from fakes import FakeResponse, image_bytes, itunes_result

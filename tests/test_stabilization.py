@@ -13,15 +13,14 @@ from PIL import Image
 
 from simply_music.artwork import ArtworkError, prepare_image
 from simply_music.cache import JsonCache, atomic_write_bytes
-from simply_music.enrich import Enricher
-from simply_music.http import HttpClient, HttpError
+from simply_music.http import HttpError
 from simply_music.models import Plan, Track
 from simply_music.normalize import normalize_tracks, safe_path_part
 from simply_music.providers import ITunesProvider, MusicBrainzProvider, Query
 from simply_music.scanner import scan
 from simply_music.tagger import ProtectedPathError, apply_tags, embed_cover
 
-from fakes import FakeResponse, FakeSession, image_bytes
+from fakes import FakeResponse, image_bytes
 from test_phase3 import ITUNES_OK, make_cfg, make_enricher, make_http
 
 
