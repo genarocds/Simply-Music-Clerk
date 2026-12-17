@@ -351,3 +351,30 @@ def test_end_to_end_sample_library(tmp_path):
     assert snapshot(tmp_path / "in") == before
     assert not list(out.rglob("*.tmp"))
 
+
+
+# ---------- Config personal y config dañada ----------
+
+def test_broken_yaml_gives_clear_error(tmp_path, capsys):
+    bad = tmp_path / "c.yaml"
+    bad.write_text("input_dir: x\n  contact: : :\n", encoding="utf-8")
+    assert cli.main(["--config", str(bad), "--no-metadata"]) == 2
+    out = capsys.readouterr().out
+    assert "no es YAML válido" in out and "línea" in out
+
+
+def test_git_conflict_markers_are_explained(tmp_path, capsys):
+    bad = tmp_path / "c.yaml"
+    bad.write_text("<<<<<<< Updated upstream\ndry_run: true\n=======\ndry_run: true\n>>>>>>> Stashed changes\n")
+    assert cli.main(["--config", str(bad), "--no-metadata"]) == 2
+    assert "conflicto de git" in capsys.readouterr().out
+
+
+def test_config_local_is_preferred(tmp_path, mp3, monkeypatch, capsys):
+    mp3(tmp_path / "in/a.mp3", title="x", artist="y")
+    (tmp_path / "config.yaml").write_text("input_dir: /no/existe\n")
+    (tmp_path / "config.local.yaml").write_text(
+        f"input_dir: {tmp_path / 'in'}\noutput_dir: {tmp_path / 'out'}\n", encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    assert cli.main(["--no-metadata"]) == 0
+    assert "SIMULACIÓN" in capsys.readouterr().out

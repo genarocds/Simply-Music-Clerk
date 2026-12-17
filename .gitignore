@@ -7,3 +7,4 @@ simply_music_report.csv
 .ruff_cache/
 build/
 *.egg-info/
+config.local.yaml

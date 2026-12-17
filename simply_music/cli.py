@@ -21,9 +21,15 @@ from .models import ActionType, Plan
 from .organizer import LayoutError, build_library_plan
 from .report import write_report
 
+LOCAL_CONFIG = "config.local.yaml"   # tu copia personal: git la ignora, así un git pull nunca choca con ella
+
 
 def _cfg(args, **extra):
-    path = args.config if Path(args.config).exists() or args.config != "config.yaml" else None
+    path = args.config
+    if path == "config.yaml" and Path(LOCAL_CONFIG).exists():
+        path = LOCAL_CONFIG
+    elif path == "config.yaml" and not Path(path).exists():
+        path = None
     over = dict(extra)
     if getattr(args, "input", None):
         over["input_dir"] = args.input
@@ -136,7 +142,11 @@ def runs_cmd(argv) -> int:
     ap.add_argument("--config", default="config.yaml")
     ap.add_argument("--output")
     args = ap.parse_args(argv)
-    runs = list_runs(_cfg(args))
+    try:
+        runs = list_runs(_cfg(args))
+    except ConfigError as e:
+        print(f"Error de configuración: {e}")
+        return 2
     if not runs:
         print("No hay corridas registradas.")
     for r in runs:
@@ -152,9 +162,12 @@ def undo_cmd(argv) -> int:
     ap.add_argument("--apply", action="store_true", help="mover de verdad a la papelera")
     ap.add_argument("--yes", action="store_true")
     args = ap.parse_args(argv)
-    cfg = _cfg(args)
     try:
+        cfg = _cfg(args)
         preview = undo(cfg, args.run_id, apply=False)
+    except ConfigError as e:
+        print(f"Error de configuración: {e}")
+        return 2
     except ExecutionError as e:
         print(e)
         return 1

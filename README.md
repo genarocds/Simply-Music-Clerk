@@ -194,7 +194,16 @@ Music_Organizada/
 
 ## Configuración
 
-Todo está en `config.yaml`, comentado. Lo esencial:
+Todo está en `config.yaml`, comentado. **No edites ese archivo directamente:** cópialo a `config.local.yaml` y edita la copia.
+
+```bash
+cp config.yaml config.local.yaml
+nano config.local.yaml
+```
+
+`simply-music` usa `config.local.yaml` automáticamente si existe. Git lo ignora, así que un `git pull` o un cambio de rama nunca chocan con tus datos.
+
+Lo esencial:
 
 | Opción | Para qué |
 |---|---|
@@ -234,6 +243,8 @@ Todo está en `config.yaml`, comentado. Lo esencial:
 | No sale la ventana de permiso | Termux de Google Play. Instálalo desde F-Droid |
 | `No puedo leer la música: no existe la carpeta` | `input_dir` mal escrito. Comprueba con `ls ~/storage/shared/` |
 | `network.contact está vacío o es de ejemplo` | Pon tu email real en `config.yaml` o usa `--offline` |
+| `config.yaml ... marcas de conflicto de git` | Un `git stash pop` mezcló tus cambios con los nuevos. Recupera el archivo con `git checkout HEAD -- config.yaml` y pasa tus datos a `config.local.yaml` |
+| `no es YAML válido (línea N...)` | Error de escritura en la config, normalmente la sangría o un `:` de más en esa línea |
 | `pip` falla compilando Pillow | Corre `pkg install python-pillow` y vuelve a `pip install -r requirements.txt` |
 | Muchas pistas en `error` | Sin internet o servidor caído. Reintenta más tarde: lo bueno ya quedó en la caché |
 | Muy lento | iTunes permite ~20 consultas/min. La segunda vez usa la caché. Para que Android no lo pause, corre `termux-wake-lock` antes |
