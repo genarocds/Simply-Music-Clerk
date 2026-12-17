@@ -71,7 +71,7 @@ Todo pasa a `_simply_music_papelera/ID_DE_LA_CORRIDA/` dentro de la salida; nada
 
 ## Parte B — Copias de tus canciones (10–20 archivos)
 
-Requiere el permiso de almacenamiento: `termux-setup-storage` y Termux de F-Droid. Comprueba que funciona con `ls "$HOME/storage/shared/"`.
+Requiere el permiso de almacenamiento: `termux-setup-storage` y, si no aparece ninguna ventana, darlo a mano en **Ajustes → Aplicaciones → Acceso especial de aplicaciones → Acceso a todos los archivos → Termux**. Comprueba que funciona con `ls "$HOME/storage/shared/"`.
 
 ### B1. Crear la carpeta de prueba con copias
 

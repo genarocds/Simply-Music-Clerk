@@ -37,7 +37,7 @@ Organizador de bibliotecas MP3 pensado para Android (Termux): escanea, detecta d
 
 ## Instalación en Android (Termux)
 
-1. Instala **Termux desde F-Droid** (f-droid.org). La versión de Google Play está abandonada y no puede pedir el permiso de almacenamiento en Android modernos. Para saber cuál tienes, corre `echo $TERMUX_VERSION`: si dice 0.101 o algo menor, es la de Google Play.
+1. Instala **Termux** desde Google Play o desde F-Droid (f-droid.org). La versión actual de Google Play (`googleplay.2026.10.09`) se probó en Android 17 emulado y funciona; la de F-Droid no se ha probado aquí. Con cualquiera de las dos, el permiso de almacenamiento puede necesitar el paso manual del punto 3.
 2. Instala las dependencias y el proyecto:
 
 ```bash
@@ -52,7 +52,9 @@ python -m pytest -q                      # debe terminar en "passed"
 [ -e config.local.yaml ] || cp config.yaml config.local.yaml   # tu configuración personal; no pisa una que ya exista
 ```
 
-Requisitos: Python 3.10 o superior, `mutagen`, `requests`, `PyYAML` y `Pillow`. No necesita ffmpeg ni compilar nada.
+3. **Permiso de almacenamiento:** si `termux-setup-storage` no muestra ninguna ventana y después `ls "$HOME/storage/shared/"` da `Permission denied`, Android rechazó el permiso sin preguntar (pasó así en la prueba en Android 17). Dalo a mano: **Ajustes → Aplicaciones → Acceso especial de aplicaciones → Acceso a todos los archivos → Termux → activar** (en inglés: *All files access → Allow access to manage all files*). No hace falta reiniciar Termux.
+
+Requisitos: Python 3.10 o superior, `mutagen`, `requests`, `PyYAML` y `Pillow`. No necesita ffmpeg. La instalación de Termux descarga bastante: en la prueba en Android 17 emulado tardó unos 14 minutos y ocupó 1.0 GB, porque `pkg install python` trae también `clang` y `llvm`; pip compila PyYAML sin pedir nada más.
 
 ## Actualizar una instalación existente
 
@@ -277,8 +279,8 @@ simply-music-salida/
 
 | Síntoma | Causa y solución |
 |---|---|
-| `Permission denied` en `~/storage/shared` | Falta el permiso. Ajustes → Apps → Termux → Permisos → Archivos → Permitir (o "administrar todos los archivos"), cierra Termux y corre `termux-setup-storage` |
-| No sale la ventana de permiso | Termux de Google Play. Instálalo desde F-Droid |
+| `Permission denied` en `~/storage/shared` | Falta el permiso "Acceso a todos los archivos". Ver la fila siguiente |
+| No sale la ventana de permiso | Android lo rechazó sin preguntar. Ajustes → Aplicaciones → Acceso especial de aplicaciones → Acceso a todos los archivos → Termux → activar. Comprueba con `ls "$HOME/storage/shared/"` |
 | `No puedo leer la música: no existe la carpeta` | `input_dir` mal escrito. Comprueba con `ls "$HOME/storage/shared/"` |
 | `network.contact está vacío o es de ejemplo` | Pon tu email real en `config.local.yaml` o usa `--offline` |
 | `... marcas de conflicto de git` | Un `git stash pop` mezcló tus cambios con los nuevos. Recupera el archivo con `git checkout HEAD -- config.yaml` y pasa tus datos a `config.local.yaml` |
@@ -327,17 +329,31 @@ ruff check .
 | Simulación, `--apply` y `undo --apply` con la muestra | Fase 4, commit `d29531d` | 12 copias, 3 en cuarentena, 7 `cover.jpg`; Corazón Partío fue a un disco en vivo (error que se corrigió en `a04b204`). `undo` movió los 22 archivos a la papelera |
 | Simulación y `--apply` con la muestra | Fase 4, commit `a04b204` | 12 copias, 3 en cuarentena, 8 `cover.jpg`; según el reporte, las 15 con el destino y el disco correctos |
 
-Lo que **no** se comprobó en el teléfono: que la muestra original quedara intacta (no se corrió `md5sum`; sí lo comprueban las pruebas de Linux), y las pruebas automáticas añadidas después de `6fa92af`.
+Lo que **no** se comprobó en el teléfono: que la muestra original quedara intacta (no se corrió `md5sum`), y las pruebas automáticas añadidas después de `6fa92af`. Ambas se comprobaron después en Android emulado (ver la tabla siguiente).
+
+### 2b. Ejecutado en Android 17 **emulado** (wasmdroid, 17-dic-2026)
+
+Android completo (aarch64) corriendo en el navegador con [wasmdroid](https://wasmdroid.dev/), Termux de **Google Play** `googleplay.2026.10.09`, código de `main` (commit `2ef456f`). No es un teléfono físico: no comprueba tu modelo, tu batería ni tus apps de música.
+
+| Prueba | Resultado |
+|---|---|
+| Instalación (`pkg install python git python-pillow`, clonar, `pip install -r requirements.txt`, `pip install .`) | Funcionó sin errores. ~14 min; 1.0 GB en Termux (incluye `clang` y `llvm`); PyYAML compilado por pip |
+| `python -m pytest -q` | **162 passed** en 51 s |
+| Parte A con iTunes y MusicBrainz **reales** | Mismos destinos que en el teléfono del usuario (Más, Barrio Fino, Comedia, Siembra, VIDA, 3.0...). 12 copias, 3 en cuarentena, 8 `cover.jpg` |
+| `md5sum` de la muestra antes y después de `--apply` | **Sin cambios** |
+| Repetir `--apply` | Nada que copiar (15 omitidas) |
+| `undo --apply` | 23 archivos movidos a la papelera, ninguno borrado |
+| `termux-setup-storage` | Creó `~/storage`, pero Android **rechazó el permiso sin mostrar ventana** (`appops`: `MANAGE_EXTERNAL_STORAGE rejectTime`) |
+| Permiso dado a mano (Acceso a todos los archivos) y salida en `/sdcard/Música Organizada` | Funcionó sin reiniciar Termux: 15 MP3, 8 `cover.jpg`, carpetas con tildes y ñ; muestra original **sin cambios** |
 
 ### 3. Pendiente en Android/Termux
 
 Nada de esto se puede comprobar desde Linux CI:
 
-- [ ] `python -m pytest -q` con la versión actual de `main` (en Linux: 163 passed).
-- [ ] Comprobar con `md5sum` antes y después que la muestra original no cambia al aplicar (Parte A de [docs/PRUEBA_REAL.md](docs/PRUEBA_REAL.md)).
-- [ ] Permiso de almacenamiento: `termux-setup-storage` y `ls "$HOME/storage/shared/"`. Requiere Termux de F-Droid.
+- [ ] `python -m pytest -q` con la versión actual de `main` en el teléfono (en Linux: 163 passed; en Android emulado: 162 con `main` anterior).
+- [ ] Permiso de almacenamiento en el teléfono: si no aparece la ventana, darlo a mano ("Acceso a todos los archivos") y comprobar con `ls "$HOME/storage/shared/"`. En Android emulado funcionó así.
 - [ ] Prueba con **copias** de 10–20 canciones reales, de simular a deshacer (Parte B de [docs/PRUEBA_REAL.md](docs/PRUEBA_REAL.md)).
-- [ ] Salida en el almacenamiento compartido (`$HOME/storage/shared/...`): que los reproductores de Android vean la biblioteca y las carátulas.
+- [ ] Que los reproductores de música de Android vean la biblioteca y las carátulas en el almacenamiento compartido (la escritura ahí ya se comprobó en Android emulado; no había reproductor para probarlo).
 - [ ] Nombres de archivo con tildes y ñ guardados por otras apps de Android.
 - [ ] Una biblioteca grande: tiempo de escaneo y de copia, y comportamiento con la pantalla apagada (`termux-wake-lock`).
 - [ ] Interrumpir con Ctrl+C durante la búsqueda y durante la copia, y volver a correr: debe continuar donde quedó.

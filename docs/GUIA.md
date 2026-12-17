@@ -2,7 +2,7 @@
 
 Esta guía sirve para usar Simply Music Clerk en Android (Termux) con tu biblioteca real, sin ayuda. Si solo quieres los comandos, están en el [README](../README.md).
 
-> **Estado de esta guía:** los pasos 1 a 4 están probados en un teléfono con la muestra sintética. Los pasos 5 a 7 (copias de tu música y biblioteca completa) siguen los mismos comandos, pero **todavía no se han validado con música real** en un teléfono. Si algo no sale como dice aquí, anótalo (ver [Qué reportar](PRUEBA_REAL.md#qué-reportar)).
+> **Estado de esta guía:** los pasos 1 a 4 están probados con la muestra sintética en un teléfono y en un Android 17 emulado; en este último también la salida en el almacenamiento compartido. Los pasos 5 a 7 (copias de tu música y biblioteca completa) siguen los mismos comandos, pero **todavía no se han validado con música real** en un teléfono. Si algo no sale como dice aquí, anótalo (ver [Qué reportar](PRUEBA_REAL.md#qué-reportar)).
 
 ## Qué hace y qué no hace
 
@@ -24,7 +24,8 @@ Esta guía sirve para usar Simply Music Clerk en Android (Termux) con tu bibliot
 
 | Requisito | Cómo comprobarlo |
 |---|---|
-| Android con **Termux de F-Droid** | `echo $TERMUX_VERSION`: si da 0.101 o menos, es la de Google Play y no puede pedir el permiso de almacenamiento |
+| Android con **Termux** (Google Play o F-Droid) | Abre Termux y comprueba que escribe. La versión de Google Play `googleplay.2026.10.09` se probó en Android 17 emulado |
+| Unos 1–1.5 GB para instalar | Termux con Python ocupó 1.0 GB en la prueba (trae `clang` y `llvm`), y tardó unos 14 minutos |
 | Espacio libre: el tamaño de tu música + 5 % | Ver el paso 5 |
 | Internet (la primera vez) | Para buscar metadata y carátulas. Después puede trabajar sin conexión con `--offline` |
 | Tiempo | La primera búsqueda tarda unos 3–4 s por canción. 2,000 canciones ≈ 2 horas. La segunda vez es casi instantánea |
@@ -43,7 +44,7 @@ pip install .
 python -m pytest -q
 ```
 
-- `termux-setup-storage` abre una ventana de permiso: acéptala. Si no aparece, revisa la tabla de [Solución de problemas](../README.md#solución-de-problemas).
+- `termux-setup-storage` debería abrir una ventana de permiso. **En Android 17 no apareció**: Android rechazó el permiso sin preguntar. Si a ti tampoco te aparece, dalo a mano: **Ajustes → Aplicaciones → Acceso especial de aplicaciones → Acceso a todos los archivos → Termux → activar**. Después, `ls "$HOME/storage/shared/"` debe mostrar tus carpetas (DCIM, Download, Music...). No hace falta reiniciar Termux.
 - La última línea debe terminar en `passed`.
 
 ## 2. Configurar
