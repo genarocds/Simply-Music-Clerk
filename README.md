@@ -309,7 +309,7 @@ ruff check .
 ```
 
 - **Dónde corren:** GitHub Actions (Ubuntu) con Python 3.10, 3.12 y 3.13, en cada pull request y en cada push a ramas `fase-*`. Un push directo a `main` no las dispara; todo entra a `main` por pull request. El resultado está en la pestaña **Actions**.
-- **Último resultado:** **162 passed** en las tres versiones de Python, más `ruff` sin errores, en el commit `c724123` (PR #5). `main` tiene el mismo contenido.
+- **Último resultado:** **163 passed** en las tres versiones de Python, más `ruff` sin errores, en el commit `b6596b3` (PR #7, guía de la Fase 5 y corrección del identificador de corrida). Antes: 162 passed en `c724123` (PR #5).
 - **Qué usan:** MP3 generados por código y respuestas **simuladas** de iTunes, MusicBrainz y Cover Art Archive. No necesitan internet ni ffmpeg. No sustituyen la prueba en el teléfono.
 - **Qué comprueban:** escaneo, duplicados, normalización, puntuación, elección del disco, carátulas, caché, modo sin conexión, reintentos, protección de originales, escrituras atómicas, nombres en español, organizador, copias verificadas, cuarentena, registro, deshacer, reporte y comando `simply-music`.
 - **Linter:** reglas en `ruff.toml`. No está en `requirements.txt` porque en Termux pip intentaría compilarlo; en una PC: `pip install ruff`.
@@ -333,7 +333,7 @@ Lo que **no** se comprobó en el teléfono: que la muestra original quedara inta
 
 Nada de esto se puede comprobar desde Linux CI:
 
-- [ ] `python -m pytest -q` con la versión actual de `main` (en Linux: 162 passed).
+- [ ] `python -m pytest -q` con la versión actual de `main` (en Linux: 163 passed).
 - [ ] Comprobar con `md5sum` antes y después que la muestra original no cambia al aplicar (Parte A de [docs/PRUEBA_REAL.md](docs/PRUEBA_REAL.md)).
 - [ ] Permiso de almacenamiento: `termux-setup-storage` y `ls "$HOME/storage/shared/"`. Requiere Termux de F-Droid.
 - [ ] Prueba con **copias** de 10–20 canciones reales, de simular a deshacer (Parte B de [docs/PRUEBA_REAL.md](docs/PRUEBA_REAL.md)).
