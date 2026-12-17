@@ -31,6 +31,11 @@ def _cfg(args, **extra):
     elif path == "config.yaml" and not Path(path).exists():
         path = None
     over = dict(extra)
+    for flag in ("input", "output"):
+        value = getattr(args, flag, None)
+        if value is not None and not value.strip():
+            # Pasa con '--input "$M"' si $M no está definida: sin esto se usaba en silencio la carpeta de la config.
+            raise ConfigError(f'--{flag} está vacío. ¿Definiste la variable de la carpeta en esta sesión de Termux?')
     if getattr(args, "input", None):
         over["input_dir"] = args.input
     if getattr(args, "output", None):

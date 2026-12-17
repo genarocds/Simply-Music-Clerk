@@ -396,3 +396,15 @@ def test_runs_in_the_same_second_get_different_ids(tmp_path, mp3, monkeypatch):
     assert (first.run_id, second.run_id) == ("20261217-063104", "20261217-063104-2")
     undo(cfg, second.run_id, apply=True)
     assert (cfg["output_dir"] / "x/x - a.mp3").exists() and not (cfg["output_dir"] / "x/x - b.mp3").exists()
+
+
+@pytest.mark.parametrize("flag", ["--input", "--output"])
+def test_empty_input_or_output_is_an_error_not_the_config_folder(tmp_path, flag, capsys, monkeypatch):
+    """En el teléfono, '--input "$M"' con $M sin definir llegó vacío y la app usó en silencio la carpeta de
+    config.local.yaml (leyó la muestra de 15 MP3 en vez de la música del usuario)."""
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "in").mkdir()
+    argv = {"--input": str(tmp_path / "in"), "--output": str(tmp_path / "out"), flag: ""}
+    assert cli.main(["--no-metadata"] + [x for kv in argv.items() for x in kv]) == 2
+    assert flag in capsys.readouterr().out
+    assert cli.main(["runs", flag if flag == "--output" else "--output", ""]) == 2
