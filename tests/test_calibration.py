@@ -366,3 +366,31 @@ def test_superhits_and_multi_album_bundles_are_compilations(tmp_path):
 def test_two_different_albums_same_year_are_still_a_tie(tmp_path):
     r, plan = _match(tmp_path, [_it("Disco Uno", "1999", 3, 12), _it("Disco Dos", "1999", 5, 12)], "Song", "Band", 200)
     assert r.status == "review" and "empatados" in r.message and plan.actions == []
+
+
+def _mb_compilations(title, artist, ms, items):
+    """Cada recopilatorio con su propia grabación y 'primera publicación' = su propio año (así lo devolvió MusicBrainz)."""
+    return {"recordings": [{"id": f"rec{i}", "title": title, "length": ms, "first-release-date": first,
+                            "artist-credit": [{"name": artist}],
+                            "releases": [mb_rel(i, album, secondary=["Compilation"], date=date)]}
+                           for i, (album, date, first) in enumerate(items, 1)]}
+
+
+def test_compilation_only_musicbrainz_does_not_make_itunes_year_impossible(tmp_path):
+    """Killing Me Softly: MusicBrainz solo trajo recopilatorios de 2012-2020; 'The Score' (1996) es correcto."""
+    itunes = [itunes_result("Killing Me Softly With His Song", "Fugees", "The Score", 298_000, year="1996", track=8)]
+    mb = _mb_compilations("Killing Me Softly With His Song", "Fugees", 299_000, [
+        ("Bravo Hits 90's", "2018", "2018"), ("The Classic R&B Collection", "2017", "2017"),
+        ("Ministry of Sound: 90s Baby", "2018", "2017")])
+    r, plan = run_both(tmp_path, itunes, mb, norm_title="Killing Me Softly With His Song", norm_artist="Fugees",
+                       duration_s=298)
+    assert r.status == "matched" and r.candidate.album == "The Score"
+    assert plan.actions[0].changes["year"] == [None, "1996"]
+
+
+def test_compilation_dated_after_its_recording_still_proves_the_year(tmp_path):
+    """Si MusicBrainz sabe que la grabación es anterior al recopilatorio (1978 vs 1995), sí es evidencia."""
+    itunes = [itunes_result("El Cantante", "Héctor Lavoe", "El Cantante de los Cantantes", 622_000, year="1969")]
+    mb = _mb_compilations("El Cantante", "Héctor Lavoe", 622_000, [("Salsa Hits", "1995", "1978")])
+    r, _ = run_both(tmp_path, itunes, mb, title="El Cantante", artist="Héctor Lavoe", duration_s=622)
+    assert r.status == "review" and "1978" in r.message

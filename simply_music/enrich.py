@@ -130,7 +130,14 @@ class Enricher:
             return preference(c, live_ok)
 
         original = min(sure, key=pref)
-        years = [int(c.first_year) for c in sure if (c.first_year or "").isdigit()]
+        def proves_year(c: Candidate) -> bool:
+            # Un recopilatorio suele ser su propia "grabación" con la fecha del recopilatorio (Bravo Hits 2018):
+            # solo cuenta si MusicBrainz sabe de una publicación claramente anterior a él (1978 vs 1995).
+            if not is_compilation(c):
+                return True
+            return (c.year or "").isdigit() and int(c.first_year) < int(c.year) - 1
+
+        years = [int(c.first_year) for c in sure if (c.first_year or "").isdigit() and proves_year(c)]
         first = min(years) if years else None
 
         def impossible(c: Candidate) -> bool:   # publicado antes de que existiera la grabación
