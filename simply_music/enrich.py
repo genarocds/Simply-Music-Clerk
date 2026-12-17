@@ -99,8 +99,12 @@ class Enricher:
             return MatchResult(t, "review", best_score, best, others,
                                "solo aparece en recopilatorios: álbum y año dudosos")
         mine = propose_tags(t, best, self.overwrite, fields)
-        if any(preference(c, live_ok) == preference(best, live_ok) and propose_tags(t, c, self.overwrite, fields) != mine
-               for _, c in near[1:]):
+
+        def same_disc(c: Candidate) -> bool:   # otra edición del mismo disco y año: pista o género no importan
+            return c.year == best.year and album_sim(c.album, best.album) >= SAME_ALBUM
+
+        if any(preference(c, live_ok) == preference(best, live_ok) and not same_disc(c)
+               and propose_tags(t, c, self.overwrite, fields) != mine for _, c in near[1:]):
             return MatchResult(t, "review", best_score, best, others, "resultados empatados con datos distintos")
         msg = "el disco no coincide con tu etiqueta de álbum: solo título, artista y género" if track_only else ""
         return MatchResult(t, "matched", best_score, best, others, msg, track_only)
