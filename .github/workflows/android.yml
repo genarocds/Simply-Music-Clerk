@@ -44,6 +44,20 @@ jobs:
         run: gradle -p android assembleDebug --stacktrace
       - name: Nombre del archivo
         run: cp android/app/build/outputs/apk/debug/app-debug.apk "SimplyMusic-${GITHUB_SHA::7}.apk"
+      - name: Revisar el contenido del APK
+        run: |
+          apk=$(ls SimplyMusic-*.apk)
+          ls -la "$apk"
+          unzip -l "$apk" > apk.txt
+          grep -q " assets/index.html$" apk.txt || { echo "::error::falta assets/index.html"; exit 1; }
+          grep -q " classes.dex$" apk.txt || { echo "::error::falta classes.dex"; exit 1; }
+          mkdir py && for imy in $(grep -oE "assets/chaquopy/[^ ]+\.imy$" apk.txt); do
+            unzip -p "$apk" "$imy" > py/x.zip && unzip -l py/x.zip | sed "s|^|$imy |" >> py/list.txt
+          done
+          for need in simply_music/app_api.py simply_music/scanner.py mutagen/mp4/ PIL/Image.py yaml/ requests/; do
+            grep -q "$need" py/list.txt && echo "ok: $need" || { echo "::error::el APK no trae $need"; exit 1; }
+          done
+          grep -oE "lib/[^/]+/libpython[^ ]*" apk.txt | sort -u
       - uses: actions/upload-artifact@v4
         with:
           name: SimplyMusic-apk
