@@ -1,0 +1,65 @@
+name: App Android
+
+on:
+  pull_request:
+    paths: ["android/**", "simply_music/**", ".github/workflows/android.yml"]
+  push:
+    branches: ["fase-*"]
+    paths: ["android/**", "simply_music/**", ".github/workflows/android.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      # Chaquopy compila el motor con la misma versión de Python que lleva la app
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.14.3"
+      - name: Firma estable (solo si el repositorio tiene el secreto)
+        env:
+          KEYSTORE_B64: ${{ secrets.SIMPLY_MUSIC_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/simplymusic.keystore"
+            echo "SIMPLY_MUSIC_KEYSTORE=$RUNNER_TEMP/simplymusic.keystore" >> "$GITHUB_ENV"
+          else
+            echo "::warning::Sin firma estable: para actualizar esta app habrá que desinstalar la anterior."
+          fi
+      - name: Compilar APK
+        env:
+          SIMPLY_MUSIC_KEYSTORE_PASSWORD: ${{ secrets.SIMPLY_MUSIC_KEYSTORE_PASSWORD }}
+        run: gradle -p android assembleDebug --stacktrace
+      - name: Nombre del archivo
+        run: cp android/app/build/outputs/apk/debug/app-debug.apk "SimplyMusic-${GITHUB_SHA::7}.apk"
+      - name: Revisar el contenido del APK
+        run: |
+          apk=$(ls SimplyMusic-*.apk)
+          ls -la "$apk"
+          unzip -l "$apk" > apk.txt
+          grep -q " assets/index.html$" apk.txt || { echo "::error::falta assets/index.html"; exit 1; }
+          grep -q " classes.dex$" apk.txt || { echo "::error::falta classes.dex"; exit 1; }
+          mkdir py && for imy in $(grep -oE "assets/chaquopy/[^ ]+\.imy$" apk.txt); do
+            unzip -p "$apk" "$imy" > py/x.zip && unzip -l py/x.zip | sed "s|^|$imy |" >> py/list.txt
+          done
+          for need in simply_music/app_api.py simply_music/scanner.py mutagen/mp4/ PIL/Image.py yaml/ requests/; do
+            grep -q "$need" py/list.txt && echo "ok: $need" || { echo "::error::el APK no trae $need"; exit 1; }
+          done
+          grep -oE "lib/[^/]+/libpython[^ ]*" apk.txt | sort -u
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SimplyMusic-apk
+          path: SimplyMusic-*.apk
+          retention-days: 30

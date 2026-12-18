@@ -1,0 +1,648 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Simply Music</title>
+<style>
+  :root {
+    --bg: #14191b; --surface: #1f2a2e; --surface-2: #283539; --line: #33433f;
+    --text: #f4efe6; --muted: #a9b4b0; --accent: #e8a33d; --on-accent: #14191b;
+    --ok: #8fcb9b; --warn: #e8a33d; --bad: #f08a7e;
+    --r: 14px; --gap: 16px;
+    font-family: system-ui, "Roboto", sans-serif;
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--text); }
+  body { font-size: 16px; line-height: 1.45; -webkit-tap-highlight-color: transparent; }
+  header.bar { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 8px;
+    min-height: 56px; padding: 0 8px 0 16px; background: var(--bg); border-bottom: 1px solid var(--line); }
+  header.bar h1 { font-size: 20px; font-weight: 600; margin: 0; flex: 1; letter-spacing: .1px; }
+  main { padding: var(--gap); padding-bottom: 112px; max-width: 720px; margin: 0 auto; }
+  section[hidden] { display: none !important; }
+  h2 { font-size: 13px; font-weight: 600; color: var(--muted); text-transform: none; margin: 24px 0 8px; }
+  p { margin: 0 0 12px; }
+  .muted { color: var(--muted); }
+  .small { font-size: 14px; }
+  .card { background: var(--surface); border-radius: var(--r); padding: 16px; margin-bottom: 12px; }
+  .row { display: flex; align-items: center; gap: 12px; }
+  .grow { flex: 1; min-width: 0; }
+  .path { font-size: 15px; word-break: break-word; }
+  .label { font-size: 13px; color: var(--muted); margin-bottom: 2px; }
+  button { font: inherit; border: 0; border-radius: 999px; min-height: 48px; padding: 0 20px; cursor: pointer;
+    color: var(--text); background: var(--surface-2); font-weight: 600; }
+  button.primary { background: var(--accent); color: var(--on-accent); }
+  button.danger { background: transparent; color: var(--bad); border: 1px solid var(--bad); }
+  button.text { background: transparent; color: var(--accent); padding: 0 12px; }
+  button.icon { background: transparent; width: 48px; padding: 0; font-size: 22px; }
+  button:disabled { opacity: .45; cursor: default; }
+  button:focus-visible, input:focus-visible, .item:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  input[type=email], input[type=text] { width: 100%; font: inherit; color: var(--text); background: var(--bg);
+    border: 1px solid var(--line); border-radius: 10px; min-height: 48px; padding: 0 12px; }
+  .actions { position: fixed; left: 0; right: 0; bottom: 0; display: flex; gap: 12px; padding: 12px 16px 20px;
+    background: linear-gradient(transparent, var(--bg) 24%); justify-content: flex-end; }
+  .actions button { flex: 1; max-width: 340px; white-space: nowrap; }
+  .actions button:not(.primary) { flex: 0 1 auto; }
+  .banner { border-radius: var(--r); padding: 14px 16px; margin-bottom: 12px; background: #3a2f1c; color: var(--text); }
+  .banner.error { background: #3d2522; }
+  .banner.ok { background: #1f3526; }
+  .banner button { margin-top: 8px; }
+  .tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 8px; }
+  .tile { background: var(--surface); border-radius: 12px; padding: 12px; }
+  .tile b { display: block; font-size: 24px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .tile span { font-size: 13px; color: var(--muted); }
+  .tile.warn b { color: var(--warn); }
+  .tabs { display: flex; gap: 8px; margin: 16px 0 8px; overflow-x: auto; }
+  .tabs button { min-height: 40px; padding: 0 14px; font-size: 14px; font-weight: 500; background: var(--surface); white-space: nowrap; }
+  .tabs button[aria-pressed=true] { background: var(--text); color: var(--bg); }
+  .list { display: flex; flex-direction: column; gap: 2px; border-radius: var(--r); overflow: hidden; }
+  .item { background: var(--surface); padding: 12px 16px; min-height: 56px; display: block; width: 100%;
+    text-align: left; border-radius: 0; font-weight: 400; }
+  .item .t { font-size: 15px; font-weight: 500; word-break: break-word; }
+  .item .d { font-size: 13px; color: var(--muted); word-break: break-word; margin-top: 2px; }
+  .chip { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 999px;
+    margin-top: 6px; background: var(--surface-2); color: var(--muted); }
+  .chip.warn { background: #3a2f1c; color: var(--warn); }
+  .chip.ok { background: #1f3526; color: var(--ok); }
+  .chip.bad { background: #3d2522; color: var(--bad); }
+  .progress { height: 8px; background: var(--surface-2); border-radius: 999px; overflow: hidden; margin: 20px 0 12px; }
+  .progress > div { height: 100%; width: 0; background: var(--accent); transition: width .3s ease; }
+  .progress.indeterminate > div { width: 30%; animation: slide 1.4s ease-in-out infinite; }
+  @keyframes slide { 0% { margin-left: -30%; } 100% { margin-left: 100%; } }
+  @media (prefers-reduced-motion: reduce) { .progress > div { transition: none; } .progress.indeterminate > div { animation: none; width: 100%; opacity: .5; } }
+  .big { font-size: 28px; font-weight: 600; margin: 8px 0 4px; font-variant-numeric: tabular-nums; }
+  .option { display: flex; gap: 12px; align-items: center; background: var(--surface); border-radius: 12px;
+    padding: 12px; margin-bottom: 8px; min-height: 64px; width: 100%; text-align: left; font-weight: 400; }
+  .option[aria-checked=true] { outline: 2px solid var(--accent); }
+  .option img, .option .ph { width: 56px; height: 56px; border-radius: 8px; flex: none; object-fit: cover; background: var(--surface-2); }
+  .option .ph { display: grid; place-items: center; color: var(--muted); font-size: 22px; }
+  .item.dir { display: flex; align-items: center; gap: 12px; }
+  dialog { background: var(--surface); color: var(--text); border: 0; border-radius: 20px; padding: 20px; width: min(92vw, 420px); }
+  dialog::backdrop { background: rgba(0,0,0,.6); }
+  dialog h3 { margin: 0 0 8px; font-size: 20px; font-weight: 600; }
+  dialog .row { justify-content: flex-end; margin-top: 16px; }
+  .empty { text-align: center; padding: 32px 16px; color: var(--muted); }
+  .links { display: flex; flex-direction: column; gap: 2px; border-radius: var(--r); overflow: hidden; margin: 24px 0 12px; }
+  .links .item { display: flex; align-items: center; gap: 12px; }
+  .albums { display: grid; grid-template-columns: repeat(2, 1fr); gap: 16px 12px; }
+  @media (min-width: 560px) { .albums { grid-template-columns: repeat(3, 1fr); } }
+  .album { background: transparent; padding: 0; border-radius: 12px; text-align: left; font-weight: 400; min-height: 0;
+    display: block; width: 100%; min-width: 0; }
+  .album .art, .cover-big { width: 100%; aspect-ratio: 1; border-radius: 12px; object-fit: cover; display: grid;
+    place-items: center; background: var(--surface-2); color: var(--muted); font-size: 32px; font-weight: 600; }
+  .album .t { font-size: 14px; font-weight: 600; margin-top: 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .album .d { font-size: 13px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .cover-big { max-width: 320px; margin: 0 auto 16px; }
+  .track { display: flex; gap: 12px; align-items: baseline; }
+  .track .n { color: var(--muted); font-variant-numeric: tabular-nums; min-width: 20px; text-align: right; }
+  .choices { display: flex; flex-direction: column; gap: 8px; margin-top: 16px; }
+  .choices button { width: 100%; }
+</style>
+</head>
+<body>
+<header class="bar">
+  <button class="icon" id="back" aria-label="Volver" hidden>←</button>
+  <h1 id="title">Simply Music</h1>
+  <button class="text" id="go-history">Historial</button>
+</header>
+
+<main>
+  <!-- ===== Inicio ===== -->
+  <section id="home">
+    <div class="banner" id="perm" hidden>
+      <p><b>Falta un permiso.</b> Para leer tu música y crear la biblioteca nueva, Android pide “Acceso a todos los archivos”.</p>
+      <button class="primary" id="grant">Dar permiso</button>
+    </div>
+    <div class="banner error" id="home-error" hidden></div>
+
+    <h2>Tu música (solo se lee, nunca se cambia)</h2>
+    <div class="card row">
+      <div class="grow"><div class="path" id="in-path"></div><div class="small muted" id="in-info"></div></div>
+      <button id="pick-in">Cambiar</button>
+    </div>
+
+    <h2>Biblioteca nueva (aquí se copian las canciones ordenadas)</h2>
+    <div class="card row">
+      <div class="grow"><div class="path" id="out-path"></div></div>
+      <button id="pick-out">Cambiar</button>
+    </div>
+
+    <h2>Tu email</h2>
+    <div class="card">
+      <label for="contact" class="label">MusicBrainz lo exige para consultar su base de datos. No se publica.</label>
+      <input type="email" id="contact" autocomplete="email" inputmode="email" placeholder="nombre@correo.com">
+    </div>
+
+    <p class="small muted">Simular no copia nada: te muestra cómo quedaría tu biblioteca para que lo revises antes.</p>
+    <div class="links">
+      <button class="item" id="go-library"><span class="grow"><span class="t">Tu biblioteca</span><br>
+        <span class="d">Discos y portadas de la biblioteca nueva</span></span><span class="muted" aria-hidden="true">›</span></button>
+      <button class="item" id="go-aside"><span class="grow"><span class="t">Archivos apartados</span><br>
+        <span class="d" id="aside-count">Ilegibles que quitaste de tu música</span></span><span class="muted" aria-hidden="true">›</span></button>
+    </div>
+    <div class="actions"><button class="primary" id="simulate">Simular</button></div>
+  </section>
+
+  <!-- ===== Progreso ===== -->
+  <section id="work" hidden>
+    <p class="muted" id="work-kind"></p>
+    <div class="big" id="work-count" aria-live="polite"></div>
+    <div class="progress" id="work-bar"><div></div></div>
+    <p class="small muted" id="work-hint"></p>
+  </section>
+
+  <!-- ===== Resultado de la simulación ===== -->
+  <section id="result" hidden>
+    <div class="banner" id="changed" hidden>
+      <p>Elegiste discos. Vuelve a simular para verlos en el plan antes de copiar.</p>
+    </div>
+    <div class="tiles" id="tiles"></div>
+    <div class="tabs" role="group" aria-label="Filtrar canciones">
+      <button data-f="review" aria-pressed="true">Para revisar</button>
+      <button data-f="tie" aria-pressed="false">Empates</button>
+      <button data-f="all" aria-pressed="false">Todas</button>
+    </div>
+    <div class="list" id="rows"></div>
+    <div class="actions">
+      <button id="resimulate">Simular</button>
+      <button class="primary" id="apply">Copiar</button>
+    </div>
+  </section>
+
+  <!-- ===== Revisar una canción ===== -->
+  <section id="review" hidden>
+    <p class="t" id="rv-name" style="font-weight:600"></p>
+    <p class="small muted" id="rv-note"></p>
+    <h2>¿En qué disco está?</h2>
+    <div id="rv-options" role="radiogroup" aria-label="Disco"></div>
+    <button class="option" id="rv-keep" role="radio" aria-checked="false">
+      <span class="ph">—</span><span><b>Sin disco</b><br><span class="small muted">Se copia a la carpeta del artista, sin álbum ni carátula</span></span>
+    </button>
+    <button class="option" id="rv-auto" role="radio" aria-checked="false">
+      <span class="ph">↺</span><span><b>Que decida la app</b><br><span class="small muted">Quita tu elección</span></span>
+    </button>
+    <div class="actions"><button class="primary" id="rv-save" disabled>Guardar elección</button></div>
+  </section>
+
+  <!-- ===== Copia terminada ===== -->
+  <section id="done" hidden>
+    <div class="banner ok"><p id="done-text"></p></div>
+    <div class="list" id="done-errors"></div>
+    <p class="small muted">Tu carpeta original no se modificó. Si algo no te gusta, puedes deshacer: los archivos van a una papelera dentro de la biblioteca nueva, nada se borra.</p>
+    <button id="done-library">Ver tu biblioteca</button>
+    <div class="actions">
+      <button class="danger" id="done-undo">Deshacer</button>
+      <button class="primary" id="done-home">Listo</button>
+    </div>
+  </section>
+
+  <!-- ===== Historial ===== -->
+  <section id="history" hidden>
+    <p class="small muted">Cada vez que copias se guarda una corrida. Deshacer mueve sus archivos a la papelera de la biblioteca nueva.</p>
+    <div class="list" id="runs"></div>
+  </section>
+
+  <!-- ===== Biblioteca ===== -->
+  <section id="library" hidden>
+    <input type="text" id="lib-search" placeholder="Buscar artista o disco" aria-label="Buscar artista o disco">
+    <p class="small muted" id="lib-info" style="margin-top:12px"></p>
+    <div class="albums" id="lib-albums"></div>
+    <h2 id="lib-loose-title">Sin disco</h2>
+    <div class="list" id="lib-loose"></div>
+  </section>
+
+  <!-- ===== Un disco ===== -->
+  <section id="album" hidden>
+    <div id="al-cover"></div>
+    <p class="big" id="al-name" style="font-size:22px"></p>
+    <p class="muted" id="al-artist"></p>
+    <div class="list" id="al-tracks"></div>
+  </section>
+
+  <!-- ===== Apartados ===== -->
+  <section id="aside" hidden>
+    <p class="small muted">Archivos ilegibles que quitaste de tu música. Están en la carpeta «_ilegibles» de la biblioteca nueva: puedes devolverlos a su sitio o eliminarlos.</p>
+    <div class="list" id="aside-list"></div>
+  </section>
+
+  <!-- ===== Elegir carpeta ===== -->
+  <section id="picker" hidden>
+    <div class="card"><div class="label">Carpeta actual</div><div class="path" id="pk-path"></div>
+      <div class="small muted" id="pk-info"></div></div>
+    <div class="list" id="pk-dirs"></div>
+    <div class="actions"><button id="pk-new">Nueva carpeta</button><button class="primary" id="pk-use">Usar esta carpeta</button></div>
+  </section>
+</main>
+
+<dialog id="confirm">
+  <h3 id="cf-title"></h3>
+  <p class="muted" id="cf-text"></p>
+  <div class="row"><button class="text" id="cf-no">Cancelar</button><button class="primary" id="cf-yes"></button></div>
+</dialog>
+<dialog id="chooser">
+  <h3 id="ch-title"></h3>
+  <p class="muted small" id="ch-text"></p>
+  <div class="choices" id="ch-buttons"></div>
+</dialog>
+
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const ROOT = "/storage/emulated/0";
+
+// ---------- Puente con Android (y una imitación para ver las pantallas en un navegador) ----------
+const bridge = window.Android || mockBridge();
+function api(name, ...args) {
+  try { return JSON.parse(bridge.call(name, JSON.stringify(args))); }
+  catch (e) { return { error: String(e) }; }
+}
+
+// ---------- Navegación ----------
+const TITLES = { home: "Simply Music", work: "Trabajando…", result: "Simulación", review: "Revisar",
+                 done: "Copia terminada", history: "Historial", picker: "Elegir carpeta",
+                 library: "Tu biblioteca", album: "Disco", aside: "Archivos apartados" };
+let screen = "home", stack = [];
+function show(name, push = true) {
+  if (push && screen !== name && screen !== "work") stack.push(screen);
+  screen = name;
+  document.querySelectorAll("main > section").forEach((s) => (s.hidden = s.id !== name));
+  $("title").textContent = TITLES[name];
+  $("back").hidden = name === "home" || name === "work";
+  $("go-history").hidden = name !== "home";
+  window.scrollTo(0, 0);
+}
+window.onBack = () => {
+  if (screen === "work") return true;          // no se sale a mitad de una tarea
+  if (screen === "home") return false;
+  if (screen === "done") { goHome(); return true; }
+  show(stack.pop() || "home", false);
+  return true;
+};
+$("back").onclick = () => onBack();
+window.onResume = () => { if (screen === "home") refreshHome(); };
+
+// ---------- Utilidades ----------
+const pretty = (p) => (p || "").replace(ROOT, "Almacenamiento");
+const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+function el(tag, attrs = {}, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) k === "class" ? (e.className = v) : k.startsWith("on") ? (e[k] = v) : e.setAttribute(k, v);
+  for (const k of kids) if (k != null) e.append(k);
+  return e;
+}
+function confirmBox(title, text, yes) {
+  return new Promise((ok) => {
+    $("cf-title").textContent = title; $("cf-text").textContent = text; $("cf-yes").textContent = yes;
+    const d = $("confirm");
+    $("cf-yes").onclick = () => { d.close(); ok(true); };
+    $("cf-no").onclick = () => { d.close(); ok(false); };
+    d.showModal();
+  });
+}
+function errorBanner(box, msg) { box.textContent = msg; box.hidden = !msg; }
+function choiceBox(title, text, options) {           // options: [[etiqueta, valor, clase]]
+  return new Promise((ok) => {
+    $("ch-title").textContent = title; $("ch-text").textContent = text;
+    const d = $("chooser");
+    $("ch-buttons").replaceChildren(...options.map(([label, value, cls]) =>
+      el("button", { class: cls || "", onclick: () => { d.close(); ok(value); } }, label)),
+      el("button", { class: "text", onclick: () => { d.close(); ok(null); } }, "Cancelar"));
+    d.showModal();
+  });
+}
+const fileUrl = (p) => (p.startsWith("data:") ? p : "file://" + p.split("/").map(encodeURIComponent).join("/"));
+
+// ---------- Inicio ----------
+let settings = {};
+function refreshHome() {
+  settings = api("get_settings");
+  const access = bridge.hasFilesAccess();
+  $("perm").hidden = access;
+  $("in-path").textContent = pretty(settings.input);
+  $("out-path").textContent = pretty(settings.output);
+  $("contact").value = settings.contact || "";
+  const aside = access ? api("list_bad") : null;
+  $("aside-count").textContent = aside && !aside.error && aside.files.length
+    ? plural(aside.files.length, "archivo apartado", "archivos apartados") : "Ilegibles que quitaste de tu música";
+  const info = access ? api("list_dirs", settings.input) : null;
+  $("in-info").textContent = !info ? "" : info.error ? "No encuentro esta carpeta" :
+    `${plural(info.audio_files, "canción", "canciones")} aquí · ${plural(info.dirs.length, "subcarpeta", "subcarpetas")}`;
+}
+function goHome() { stack = []; show("home", false); refreshHome(); }
+$("grant").onclick = () => bridge.requestFilesAccess();
+$("contact").onchange = () => { settings = api("save_settings", JSON.stringify({ contact: $("contact").value.trim() })); };
+$("go-history").onclick = openHistory;
+
+$("simulate").onclick = () => {
+  errorBanner($("home-error"), "");
+  settings = api("save_settings", JSON.stringify({ contact: $("contact").value.trim() }));
+  if (!bridge.hasFilesAccess()) return errorBanner($("home-error"), "Primero da el permiso de archivos.");
+  if (!settings.contact) return errorBanner($("home-error"), "Escribe tu email: MusicBrainz lo exige.");
+  runJob("simulate", api("simulate"), showResult);
+};
+
+// ---------- Tareas largas ----------
+function runJob(kind, started, onDone) {
+  if (started.error) { goHome(); return errorBanner($("home-error"), started.error); }
+  show("work");
+  $("work-kind").textContent = kind === "apply" ? "Copiando a tu biblioteca nueva" : "Simulando: no se copia nada";
+  $("work-hint").textContent = kind === "apply"
+    ? "Deja la app abierta. La pantalla se queda encendida hasta que termine."
+    : "La primera vez tarda unos segundos por canción: consulta iTunes y MusicBrainz. Después usa la caché.";
+  if (kind === "apply") bridge.keepAwake(true);
+  const bar = $("work-bar"), fill = bar.firstElementChild;
+  const tick = () => {
+    const s = api("status");
+    if (s.state === "running") {
+      const label = { scan: "Leyendo canciones", metadata: "Buscando datos", copy: "Copiando" }[s.phase] || "Preparando";
+      $("work-count").textContent = s.total ? `${label} ${s.done} de ${s.total}` : `${label}${s.done ? " · " + s.done : ""}`;
+      bar.classList.toggle("indeterminate", !s.total);
+      fill.style.width = s.total ? `${Math.round((100 * s.done) / s.total)}%` : "";
+      return setTimeout(tick, 400);
+    }
+    bridge.keepAwake(false);
+    if (s.state === "error") { goHome(); return errorBanner($("home-error"), s.error); }
+    onDone(s.result);
+  };
+  tick();
+}
+
+// ---------- Resultado ----------
+let result = null, filter = "review", current = null, chosen = undefined, changed = false;
+const needsReview = (r) => r.metadata === "review" || r.metadata === "no_match" || r.action === "ilegible";
+const isTie = (r) => /empate/.test(r.note);
+function showResult(res, keep = false) {
+  if (!keep) { changed = false; stack = ["home"]; show("result", false); }
+  result = res;
+  const s = res.summary;
+  const tiles = [["Canciones", s.read], ["Se copiarán", s.copy], ["Con carátula", s.covers],
+                 ["Duplicados", s.quarantine], ["Para revisar", s.review, s.review > 0], ["Ilegibles", s.unreadable, s.unreadable > 0]];
+  $("tiles").replaceChildren(...tiles.map(([t, n, w]) => el("div", { class: "tile" + (w ? " warn" : "") }, el("b", {}, String(n)), el("span", {}, t))));
+  if (!keep) filter = res.rows.some(needsReview) ? "review" : "all";
+  renderRows();
+}
+document.querySelectorAll(".tabs button").forEach((b) => (b.onclick = () => { filter = b.dataset.f; renderRows(); }));
+function renderRows() {
+  document.querySelectorAll(".tabs button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.f === filter)));
+  $("changed").hidden = !changed;
+  $("apply").textContent = `Copiar ${plural(result.summary.copy + result.summary.quarantine, "archivo", "archivos")}`;
+  $("apply").disabled = changed || !(result.summary.copy + result.summary.quarantine);
+  const rows = result.rows.filter((r) => filter === "all" || (filter === "review" ? needsReview(r) : isTie(r)));
+  if (!rows.length) return $("rows").replaceChildren(el("div", { class: "empty" },
+    filter === "review" ? "Nada que revisar." : filter === "tie" ? "Sin empates." : "Sin canciones."));
+  $("rows").replaceChildren(...rows.map((r) => {
+    const chip = r.action === "ilegible" ? ["bad", "Ilegible"] : r.action === "cuarentena" ? ["", "Duplicado"]
+      : r.metadata === "review" ? ["warn", "Para revisar"] : isTie(r) ? ["warn", "Empate"]
+      : r.metadata === "matched" ? ["ok", r.cover ? "Con disco y carátula" : "Con disco"] : ["", "Sin disco"];
+    const bad = r.action === "ilegible";
+    const item = el(r.options.length || bad ? "button" : "div", { class: "item" },
+      el("div", { class: "t" }, r.name),
+      el("div", { class: "d" }, r.destination ? "→ " + r.destination : r.note),
+      el("span", { class: "chip " + chip[0] }, chip[1]),
+      r.action === "ilegible" ? el("span", { class: "chip", style: "margin-left:6px" }, "Tocar para apartar") : null);
+    if (r.options.length) item.onclick = () => openReview(r);
+    if (bad) item.onclick = () => setAside(r);
+    return item;
+  }));
+}
+$("resimulate").onclick = () => runJob("simulate", api("simulate"), showResult);
+$("apply").onclick = async () => {
+  const n = result.summary.copy + result.summary.quarantine;
+  const ok = await confirmBox("¿Copiar?", `Se copiarán ${n} archivos a ${pretty(result.summary.output)}. Tu carpeta de música no se modifica.`, `Copiar ${n}`);
+  if (ok) runJob("apply", api("apply"), showDone);
+};
+
+async function setAside(r) {
+  const ok = await confirmBox("¿Apartar este archivo?",
+    `«${r.name}» se moverá de tu música a la carpeta «_ilegibles» de la biblioteca nueva. No se borra: después puedes devolverlo o eliminarlo.`, "Apartar");
+  if (!ok) return;
+  const res = api("quarantine_bad", r.file);
+  if (res.error) return alert(res.error);
+  result.rows = result.rows.filter((x) => x !== r);
+  result.summary.unreadable -= 1;
+  showResult(result, true);
+}
+
+// ---------- Revisar ----------
+function openReview(r) {
+  current = r; chosen = undefined;
+  $("rv-name").textContent = r.name;
+  $("rv-note").textContent = r.note;
+  $("rv-options").replaceChildren(...r.options.map((o, i) => {
+    const img = o.artwork_url ? el("img", { src: o.artwork_url, alt: "" }) : el("span", { class: "ph" }, "♪");
+    const b = el("button", { class: "option", role: "radio", "aria-checked": "false" }, img,
+      el("span", {}, el("b", {}, o.album), el("br"),
+         el("span", { class: "small muted" }, [o.year, o.track_no ? "pista " + o.track_no : null, o.compilation ? "recopilatorio" : null].filter(Boolean).join(" · "))));
+    b.onclick = () => pick(i, b);
+    return b;
+  }));
+  $("rv-keep").onclick = () => pick("keep", $("rv-keep"));
+  $("rv-auto").onclick = () => pick(null, $("rv-auto"));
+  document.querySelectorAll("#review .option").forEach((o) => o.setAttribute("aria-checked", "false"));
+  $("rv-save").disabled = true;
+  show("review");
+}
+function pick(value, btn) {
+  chosen = value;
+  document.querySelectorAll("#review .option").forEach((o) => o.setAttribute("aria-checked", String(o === btn)));
+  $("rv-save").disabled = false;
+}
+$("rv-save").onclick = () => {
+  const r = api("choose", current.file, chosen);
+  if (r.error) return alert(r.error);
+  changed = true; onBack(); renderRows();
+};
+
+// ---------- Terminado ----------
+let lastRun = null;
+function showDone(res) {
+  lastRun = res.run_id; stack = []; show("done", false);
+  bridge.scanMedia(JSON.stringify(res.created));          // el reproductor ve la música nueva
+  const c = res.counts;
+  $("done-text").textContent = `${c.copy || 0} canciones copiadas, ${c.cover_jpg || 0} carátulas` +
+    (c.quarantine ? `, ${c.quarantine} duplicados en cuarentena` : "") + ".";
+  $("done-errors").replaceChildren(...res.errors.map(([f, m]) =>
+    el("div", { class: "item" }, el("div", { class: "t" }, f.split("/").pop()), el("div", { class: "d" }, m),
+       el("span", { class: "chip bad" }, "No se copió"))));
+}
+$("done-home").onclick = goHome;
+$("done-library").onclick = () => { goHome(); openLibrary(); };
+$("done-undo").onclick = () => undoRun(lastRun);
+
+// ---------- Historial y deshacer ----------
+function openHistory() {
+  show("history");
+  const runs = api("runs");
+  if (runs.error) return $("runs").replaceChildren(el("div", { class: "empty" }, runs.error));
+  if (!runs.length) return $("runs").replaceChildren(el("div", { class: "empty" }, "Todavía no has copiado nada."));
+  $("runs").replaceChildren(...runs.map((r) => {
+    const when = r.run.replace(/^(\d{4})(\d\d)(\d\d)-(\d\d)(\d\d).*/, "$3/$2/$1 $4:$5");
+    const item = el(r.undone ? "div" : "button", { class: "item" }, el("div", { class: "t" }, when),
+      el("div", { class: "d" }, `${r.files} archivos`),
+      el("span", { class: "chip " + (r.undone ? "" : "ok") }, r.undone ? "Deshecha" : "Tocar para deshacer"));
+    if (!r.undone) item.onclick = () => undoRun(r.run);
+    return item;
+  }));
+}
+async function undoRun(run) {
+  const preview = api("undo", run, false);
+  if (preview.error) return alert(preview.error);
+  if (!preview.movable) return alert("No hay nada que mover: esa corrida ya se deshizo o sus archivos cambiaron.");
+  const ok = await confirmBox("¿Deshacer?", `${preview.movable} archivos se moverán a la papelera de la biblioteca nueva. No se borra nada.`, "Deshacer");
+  if (!ok) return;
+  const r = api("undo", run, true);
+  if (r.error) return alert(r.error);
+  alert(`Listo: ${r.moved} archivos movidos a la papelera.`);
+  openHistory();
+}
+
+// ---------- Tu biblioteca ----------
+let lib = null;
+const initials = (s) => s.replace(/[^\p{L}\p{N} ]/gu, "").split(" ").filter(Boolean).slice(0, 2).map((w) => w[0]).join("").toUpperCase() || "♪";
+const cleanTrack = (f) => f.replace(/\.(m4a|mp3)$/i, "");
+function openLibrary() {
+  lib = api("library");
+  show("library");
+  if (lib.error) { $("lib-info").textContent = lib.error; return; }
+  $("lib-search").value = "";
+  renderLibrary();
+}
+function cover(a, cls) {
+  return a.cover ? el("img", { class: cls, src: fileUrl(a.cover), alt: "", loading: "lazy" })
+                 : el("div", { class: cls, "aria-hidden": "true" }, initials(a.album || a.artist));
+}
+function renderLibrary() {
+  const q = $("lib-search").value.trim().toLowerCase();
+  const match = (a) => !q || a.artist.toLowerCase().includes(q) || (a.album || "").toLowerCase().includes(q);
+  const albums = lib.albums.filter(match), loose = lib.loose.filter(match);
+  $("lib-info").textContent = lib.songs ? `${plural(lib.songs, "canción", "canciones")} · ${plural(lib.albums.length, "disco", "discos")}`
+    : "La biblioteca nueva está vacía. Simula y copia para llenarla.";
+  $("lib-albums").replaceChildren(...albums.map((a) => el("button", { class: "album", onclick: () => openAlbum(a) },
+    cover(a, "art"), el("div", { class: "t" }, a.album), el("div", { class: "d" }, a.artist))));
+  $("lib-loose-title").hidden = !loose.length;
+  $("lib-loose").replaceChildren(...loose.map((a) => el("button", { class: "item", onclick: () => openAlbum(a) },
+    el("div", { class: "t" }, a.artist), el("div", { class: "d" }, plural(a.tracks.length, "canción sin disco", "canciones sin disco")))));
+  if (q && !albums.length && !loose.length) $("lib-albums").replaceChildren(el("div", { class: "empty" }, "Nada coincide."));
+}
+$("lib-search").oninput = renderLibrary;
+$("go-library").onclick = openLibrary;
+function openAlbum(a) {
+  $("al-cover").replaceChildren(cover(a, "cover-big"));
+  $("al-name").textContent = a.album || "Sin disco";
+  $("al-artist").textContent = a.artist;
+  $("al-tracks").replaceChildren(...a.tracks.map((f) => {
+    const m = cleanTrack(f).match(/^(\d+) - (.*)$/);
+    return el("div", { class: "item track" }, el("span", { class: "n" }, m ? String(+m[1]) : "·"),
+      el("span", { class: "t grow" }, m ? m[2] : cleanTrack(f).replace(a.artist + " - ", "")));
+  }));
+  TITLES.album = a.album ? "Disco" : a.artist;
+  show("album");
+}
+
+// ---------- Archivos apartados ----------
+function openAside() {
+  show("aside");
+  renderAside();
+}
+function renderAside() {
+  const r = api("list_bad");
+  if (r.error) return $("aside-list").replaceChildren(el("div", { class: "empty" }, r.error));
+  if (!r.files.length) return $("aside-list").replaceChildren(el("div", { class: "empty" }, "No has apartado ningún archivo."));
+  $("aside-list").replaceChildren(...r.files.map((f) => el("button", { class: "item", onclick: () => asideActions(f) },
+    el("div", { class: "t" }, f.name),
+    el("div", { class: "d" }, f.original ? "Estaba en " + pretty(f.original) : "Origen desconocido"),
+    el("span", { class: "chip" }, `${(f.size / 1048576).toFixed(1)} MB`))));
+}
+async function asideActions(f) {
+  const what = await choiceBox(f.name, "¿Qué quieres hacer con este archivo?", [
+    ...(f.original ? [["Devolver a su sitio", "restore", ""]] : []), ["Eliminar para siempre", "delete", "danger"]]);
+  if (what === "restore") {
+    const r = api("restore_bad", f.path);
+    if (r.error) return alert(r.error);
+  } else if (what === "delete") {
+    const ok = await confirmBox("¿Eliminar para siempre?", `«${f.name}» se borrará del teléfono. Esto no se puede deshacer.`, "Eliminar");
+    if (!ok) return;
+    const r = api("delete_bad", f.path);
+    if (r.error) return alert(r.error);
+  } else return;
+  renderAside();
+}
+$("go-aside").onclick = openAside;
+
+// ---------- Elegir carpeta ----------
+let pickTarget = null, pickPath = null;
+function openPicker(target) {
+  pickTarget = target;
+  $("pk-new").hidden = target !== "output";      // la música ya existe; la biblioteca nueva puede crearse
+  show("picker");
+  browse(settings[target] && api("list_dirs", settings[target]).error ? ROOT : settings[target] || ROOT);
+}
+function browse(path) {
+  const d = api("list_dirs", path);
+  if (d.error) { $("pk-info").textContent = d.error; return; }
+  pickPath = d.path;
+  $("pk-path").textContent = pretty(d.path);
+  $("pk-info").textContent = `${plural(d.audio_files, "canción", "canciones")} en esta carpeta`;
+  const up = d.parent && d.path !== ROOT ? [el("button", { class: "item dir", onclick: () => browse(d.parent) }, el("span", { "aria-hidden": "true" }, "↑"), el("span", {}, "Subir"))] : [];
+  $("pk-dirs").replaceChildren(...up, ...d.dirs.map((x) => el("button", { class: "item dir", onclick: () => browse(x.path) }, el("span", { class: "grow" }, x.name), el("span", { class: "muted", "aria-hidden": "true" }, "›"))));
+}
+$("pick-in").onclick = () => openPicker("input");
+$("pick-out").onclick = () => openPicker("output");
+$("pk-new").onclick = () => {
+  const name = (prompt("Nombre de la carpeta nueva (se crea al copiar):", "Prueba App") || "").trim();
+  if (!name) return;
+  if (/[\/\\]|^\.\.?$/.test(name)) return alert("El nombre no puede llevar / ni ser . o ..");
+  settings = api("save_settings", JSON.stringify({ [pickTarget]: pickPath + "/" + name }));
+  onBack(); refreshHome();
+};
+$("pk-use").onclick = () => {
+  settings = api("save_settings", JSON.stringify({ [pickTarget]: pickPath }));
+  onBack(); refreshHome();
+};
+
+// ---------- Imitación para el navegador (solo vista previa; en el teléfono manda Android) ----------
+function mockBridge() {
+  let st = { input: ROOT + "/Music", output: ROOT + "/Música Organizada", contact: "" }, polls = 0, kind = null, bad = [];
+  const art = (a, b) => "data:image/svg+xml," + encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'><rect width='10' height='10' fill='${a}'/><circle cx='5' cy='5' r='3' fill='${b}'/></svg>`);
+  const rows = [
+    { file: "a", name: "Nirvana - Smells Like Teen Spirit.m4a", action: "copiar", metadata: "matched", cover: true,
+      destination: "Nirvana/Nevermind/01 - Smells Like Teen Spirit.m4a",
+      note: "empate entre discos: se eligió el primero de iTunes (también: Nirvana)",
+      options: [{ album: "Nevermind", year: "1991", track_no: 1 }, { album: "Nirvana", year: "1991", track_no: 5 }] },
+    { file: "b", name: "Sir Mix-A-Lot - Baby Got Back.m4a", action: "copiar", metadata: "review", cover: false,
+      destination: "Sir Mix-A-Lot/Sir Mix-A-Lot - Baby Got Back.m4a", note: "solo aparece en recopilatorios: álbum y año dudosos",
+      options: [{ album: "NOW That's What I Call the 90's", year: "1992", track_no: 21, compilation: true }] },
+    { file: "c", name: "Matchbox Twenty - Back 2 Good.m4a", action: "ilegible", metadata: "", destination: "",
+      note: "archivo incompleto: le faltan 444 KB (¿descarga cortada?)", options: [] },
+    { file: "d", name: "Green Day - Basket Case.m4a", action: "copiar", metadata: "matched", cover: true,
+      destination: "Green Day/Dookie/07 - Basket Case.m4a", note: "", options: [] },
+  ];
+  const R = {
+    get_settings: () => st, save_settings: (v) => (st = { ...st, ...JSON.parse(v) }),
+    simulate: () => ((polls = 0), (kind = "simulate"), { ok: true }), apply: () => ((polls = 0), (kind = "apply"), { ok: true }),
+    status: () => (!kind ? { state: "idle" } : ++polls < 4 ? { state: "running", kind, phase: "metadata", done: polls * 17, total: 69 } :
+      { state: "done", result: { summary: { read: 69, unreadable: 1, duplicate_groups: 0, copy: 69, quarantine: 0, tagged: 64, covers: 62, review: 5, output: st.output }, rows,
+        run_id: "20261217-185629", counts: { copy: 69, cover_jpg: 58 }, errors: [], created: [] } }),
+    choose: () => ({ ok: true }), runs: () => [{ run: "20261217-185629", files: 127, undone: false }],
+    quarantine_bad: () => ((bad = [{ path: "x", name: "Matchbox Twenty - Back 2 Good.m4a", size: 2297327, original: ROOT + "/Music/90s Radio/Matchbox Twenty - Back 2 Good.m4a" }]), { ok: true }),
+    list_bad: () => ({ files: bad }), restore_bad: () => ((bad = []), { ok: true }), delete_bad: () => ((bad = []), { ok: true }),
+    library: () => ({ songs: 7, loose: [{ artist: "Tag Team", tracks: ["Tag Team - Whoomp! There It Is (Radio Edit).m4a"] }], albums: [
+      { artist: "Nirvana", album: "Nevermind", cover: art("#3c6e8f", "#e8a33d"), tracks: ["01 - Smells Like Teen Spirit.m4a"] },
+      { artist: "No Doubt", album: "Tragic Kingdom", cover: art("#8f3c4f", "#f4efe6"), tracks: ["03 - Just a Girl.m4a", "08 - Don't Speak.m4a"] },
+      { artist: "Sugar Ray", album: "14 - 59", cover: null, tracks: ["02 - Every Morning.m4a", "06 - Someday.m4a"] },
+      { artist: "Gin Blossoms", album: "New Miserable Experience", cover: art("#4f8f3c", "#14191b"), tracks: ["02 - Hey Jealousy.m4a"] }] }),
+    undo: (r, a) => (a ? { moved: 127 } : { movable: 127 }),
+    list_dirs: (p) => ({ path: p, parent: p.replace(/\/[^/]+$/, ""), audio_files: 1, dirs: [{ name: "90s Radio", path: p + "/90s Radio" }, { name: "Podcasts", path: p + "/Podcasts" }] }),
+  };
+  return { call: (n, a) => JSON.stringify(R[n](...JSON.parse(a))), hasFilesAccess: () => true,
+           requestFilesAccess() {}, scanMedia() {}, keepAwake() {} };
+}
+
+refreshHome();
+// Si la app se cerró con una tarea en marcha, se vuelve a su pantalla de progreso
+const running = api("status");
+if (running.state === "running") runJob(running.kind, { ok: true }, running.kind === "apply" ? showDone : showResult);
+</script>
+</body>
+</html>
