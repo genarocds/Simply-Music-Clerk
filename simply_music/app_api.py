@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import json
 import os
+import re
+import shutil
 import threading
 import traceback
 from collections import Counter
@@ -26,6 +28,7 @@ from .scanner import AUDIO_EXTENSIONS
 
 DEFAULTS = {"input": "/storage/emulated/0/Music", "output": "/storage/emulated/0/Música Organizada",
             "contact": "", "aliases": {}}
+BAD_DIR = "_ilegibles"   # dentro de la biblioteca nueva: los ilegibles que el usuario apartó de su música
 EXPECTED = (ConfigError, LayoutError, ExecutionError, FileNotFoundError, PermissionError, ValueError)
 _HTTP = None   # las pruebas ponen aquí un cliente simulado
 _lock = threading.Lock()
@@ -152,12 +155,14 @@ def simulate() -> str:
                          "action": row.get("accion", ""), "metadata": row.get("metadata", ""),
                          "destination": os.path.relpath(dest, out) if dest else "",
                          "confidence": row.get("confianza", ""), "changes": row.get("cambios", ""),
-                         "cover": row.get("caratula") == "sí", "note": row.get("nota", ""),
+                         "cover": row.get("caratula") == "sí",
+                         "note": re.sub(r"^\w+Error: ", "", row.get("nota", "")),   # sin nombres técnicos
                          "options": [{"album": c.album, "year": c.year, "track_no": c.track_no, "source": c.source,
                                       "artwork_url": c.artwork_url, "compilation": c.compilation} for c in opts]})
         kinds = Counter(a.type for a in plan.actions)
         status_count = Counter(r.status for r in results)
-        _s["last"] = {"key": _key(settings), "cfg": cfg, "plan": plan, "options": options, "applied": False}
+        _s["last"] = {"key": _key(settings), "cfg": cfg, "plan": plan, "options": options, "applied": False,
+                      "unreadable": {str(path) for path, _ in errors}}
         return {"summary": {"read": len(tracks), "unreadable": len(errors), "duplicate_groups": len(groups),
                             "copy": kinds[ActionType.COPY], "quarantine": kinds[ActionType.QUARANTINE],
                             "tagged": kinds[ActionType.TAG], "covers": kinds[ActionType.COVER],
@@ -234,6 +239,122 @@ def undo(run_id: str, apply_it) -> str:
     return _j({"movable": sum(s == "se movería a la papelera" for _, s in items),
                "moved": sum(s == "movido a la papelera" for _, s in items),
                "items": [{"path": p, "status": s} for p, s in items]})
+
+
+# ---------- Archivos ilegibles: apartar, devolver, eliminar ----------
+# Única excepción a "la música solo se lee": el usuario lo pide con un botón y confirma. Apartar MUEVE el
+# archivo (se puede devolver); eliminar solo se permite dentro de la carpeta de apartados.
+
+def _bad_root(cfg: dict) -> Path:
+    return cfg["output_dir"] / BAD_DIR
+
+
+def _free(path: Path) -> Path:
+    n, cand = 2, path
+    while cand.exists():
+        cand = path.with_name(f"{path.stem} ({n}){path.suffix}")
+        n += 1
+    return cand
+
+
+def quarantine_bad(file: str) -> str:
+    last = _s["last"]
+    if not last or file not in last["unreadable"]:
+        return _j({"error": "Solo se pueden apartar archivos que la última simulación marcó como ilegibles."})
+    cfg, src = last["cfg"], Path(file)
+    try:
+        rel = src.resolve().relative_to(cfg["input_dir"])
+        dst = _free(_bad_root(cfg) / rel)
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        shutil.move(str(src), str(dst))
+    except (OSError, ValueError) as e:
+        return _j({"error": f"No pude apartarlo: {e}"})
+    audit_log_for(cfg).write(op="move_bad", status="ok", source=str(src), target=str(dst))
+    last["unreadable"].discard(file)
+    return _j({"ok": True, "target": str(dst)})
+
+
+def _inside_bad(cfg: dict, path: str) -> Path | None:
+    p = Path(path).resolve()
+    root = _bad_root(cfg).resolve()
+    return p if root in p.parents and p.is_file() else None
+
+
+def _origins(cfg: dict) -> dict:
+    """Ruta apartada -> ruta original, según el registro (la última anotación manda)."""
+    found = {}
+    for e in audit_log_for(cfg).entries():
+        if e.get("op") == "move_bad" and e.get("status") == "ok":
+            found[e["target"]] = e["source"]
+        elif e.get("op") in ("restore_bad", "delete_bad"):
+            found.pop(e.get("source"), None)
+    return found
+
+
+def list_bad() -> str:
+    try:
+        cfg = _cfg()
+    except EXPECTED as e:
+        return _j({"error": str(e)})
+    root, origins = _bad_root(cfg), _origins(cfg)
+    files = sorted(p for p in root.rglob("*") if p.is_file()) if root.is_dir() else []
+    return _j({"files": [{"path": str(p), "name": p.name, "size": p.stat().st_size,
+                          "original": origins.get(str(p))} for p in files]})
+
+
+def restore_bad(path: str) -> str:
+    cfg = _cfg()
+    p = _inside_bad(cfg, path)
+    original = _origins(cfg).get(str(p)) if p else None
+    if not original:
+        return _j({"error": "No sé de dónde salió ese archivo: no lo puedo devolver."})
+    if os.path.exists(original):
+        return _j({"error": f"Ya hay un archivo en {original}: no lo sobrescribo."})
+    try:
+        Path(original).parent.mkdir(parents=True, exist_ok=True)
+        shutil.move(str(p), original)
+    except OSError as e:
+        return _j({"error": f"No pude devolverlo: {e}"})
+    audit_log_for(cfg).write(op="restore_bad", status="ok", source=str(p), target=original)
+    return _j({"ok": True})
+
+
+def delete_bad(path: str) -> str:
+    cfg = _cfg()
+    p = _inside_bad(cfg, path)
+    if not p:
+        return _j({"error": "Solo se pueden eliminar archivos apartados."})
+    try:
+        p.unlink()
+    except OSError as e:
+        return _j({"error": f"No pude eliminarlo: {e}"})
+    audit_log_for(cfg).write(op="delete_bad", status="ok", source=str(p))
+    return _j({"ok": True})
+
+
+# ---------- Ver la biblioteca organizada ----------
+
+def library() -> str:
+    """Discos (Artista/Álbum, con cover.jpg) y canciones sin disco (Artista/), tal como quedaron copiados."""
+    out = _cfg()["output_dir"]
+    albums, loose = [], []
+
+    def audio(d: Path) -> list[str]:
+        return sorted((f.name for f in d.iterdir() if f.is_file() and f.name.lower().endswith(AUDIO_EXTENSIONS)),
+                      key=str.lower)
+
+    if out.is_dir():
+        for artist in sorted((d for d in out.iterdir() if d.is_dir() and not d.name.startswith("_")),
+                             key=lambda d: d.name.lower()):
+            if tracks := audio(artist):
+                loose.append({"artist": artist.name, "tracks": tracks})
+            for album in sorted((d for d in artist.iterdir() if d.is_dir()), key=lambda d: d.name.lower()):
+                if tracks := audio(album):
+                    cover = album / "cover.jpg"
+                    albums.append({"artist": artist.name, "album": album.name,
+                                   "cover": str(cover) if cover.is_file() else None, "tracks": tracks})
+    songs = sum(len(a["tracks"]) for a in albums) + sum(len(a["tracks"]) for a in loose)
+    return _j({"albums": albums, "loose": loose, "songs": songs})
 
 
 # ---------- Selector de carpetas ----------

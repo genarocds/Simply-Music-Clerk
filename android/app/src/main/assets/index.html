@@ -83,6 +83,21 @@
   dialog h3 { margin: 0 0 8px; font-size: 20px; font-weight: 600; }
   dialog .row { justify-content: flex-end; margin-top: 16px; }
   .empty { text-align: center; padding: 32px 16px; color: var(--muted); }
+  .links { display: flex; flex-direction: column; gap: 2px; border-radius: var(--r); overflow: hidden; margin: 24px 0 12px; }
+  .links .item { display: flex; align-items: center; gap: 12px; }
+  .albums { display: grid; grid-template-columns: repeat(2, 1fr); gap: 16px 12px; }
+  @media (min-width: 560px) { .albums { grid-template-columns: repeat(3, 1fr); } }
+  .album { background: transparent; padding: 0; border-radius: 12px; text-align: left; font-weight: 400; min-height: 0;
+    display: block; width: 100%; min-width: 0; }
+  .album .art, .cover-big { width: 100%; aspect-ratio: 1; border-radius: 12px; object-fit: cover; display: grid;
+    place-items: center; background: var(--surface-2); color: var(--muted); font-size: 32px; font-weight: 600; }
+  .album .t { font-size: 14px; font-weight: 600; margin-top: 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .album .d { font-size: 13px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .cover-big { max-width: 320px; margin: 0 auto 16px; }
+  .track { display: flex; gap: 12px; align-items: baseline; }
+  .track .n { color: var(--muted); font-variant-numeric: tabular-nums; min-width: 20px; text-align: right; }
+  .choices { display: flex; flex-direction: column; gap: 8px; margin-top: 16px; }
+  .choices button { width: 100%; }
 </style>
 </head>
 <body>
@@ -120,6 +135,12 @@
     </div>
 
     <p class="small muted">Simular no copia nada: te muestra cómo quedaría tu biblioteca para que lo revises antes.</p>
+    <div class="links">
+      <button class="item" id="go-library"><span class="grow"><span class="t">Tu biblioteca</span><br>
+        <span class="d">Discos y portadas de la biblioteca nueva</span></span><span class="muted" aria-hidden="true">›</span></button>
+      <button class="item" id="go-aside"><span class="grow"><span class="t">Archivos apartados</span><br>
+        <span class="d" id="aside-count">Ilegibles que quitaste de tu música</span></span><span class="muted" aria-hidden="true">›</span></button>
+    </div>
     <div class="actions"><button class="primary" id="simulate">Simular</button></div>
   </section>
 
@@ -169,6 +190,7 @@
     <div class="banner ok"><p id="done-text"></p></div>
     <div class="list" id="done-errors"></div>
     <p class="small muted">Tu carpeta original no se modificó. Si algo no te gusta, puedes deshacer: los archivos van a una papelera dentro de la biblioteca nueva, nada se borra.</p>
+    <button id="done-library">Ver tu biblioteca</button>
     <div class="actions">
       <button class="danger" id="done-undo">Deshacer</button>
       <button class="primary" id="done-home">Listo</button>
@@ -179,6 +201,29 @@
   <section id="history" hidden>
     <p class="small muted">Cada vez que copias se guarda una corrida. Deshacer mueve sus archivos a la papelera de la biblioteca nueva.</p>
     <div class="list" id="runs"></div>
+  </section>
+
+  <!-- ===== Biblioteca ===== -->
+  <section id="library" hidden>
+    <input type="text" id="lib-search" placeholder="Buscar artista o disco" aria-label="Buscar artista o disco">
+    <p class="small muted" id="lib-info" style="margin-top:12px"></p>
+    <div class="albums" id="lib-albums"></div>
+    <h2 id="lib-loose-title">Sin disco</h2>
+    <div class="list" id="lib-loose"></div>
+  </section>
+
+  <!-- ===== Un disco ===== -->
+  <section id="album" hidden>
+    <div id="al-cover"></div>
+    <p class="big" id="al-name" style="font-size:22px"></p>
+    <p class="muted" id="al-artist"></p>
+    <div class="list" id="al-tracks"></div>
+  </section>
+
+  <!-- ===== Apartados ===== -->
+  <section id="aside" hidden>
+    <p class="small muted">Archivos ilegibles que quitaste de tu música. Están en la carpeta «_ilegibles» de la biblioteca nueva: puedes devolverlos a su sitio o eliminarlos.</p>
+    <div class="list" id="aside-list"></div>
   </section>
 
   <!-- ===== Elegir carpeta ===== -->
@@ -195,6 +240,11 @@
   <p class="muted" id="cf-text"></p>
   <div class="row"><button class="text" id="cf-no">Cancelar</button><button class="primary" id="cf-yes"></button></div>
 </dialog>
+<dialog id="chooser">
+  <h3 id="ch-title"></h3>
+  <p class="muted small" id="ch-text"></p>
+  <div class="choices" id="ch-buttons"></div>
+</dialog>
 
 <script>
 "use strict";
@@ -210,7 +260,8 @@ function api(name, ...args) {
 
 // ---------- Navegación ----------
 const TITLES = { home: "Simply Music", work: "Trabajando…", result: "Simulación", review: "Revisar",
-                 done: "Copia terminada", history: "Historial", picker: "Elegir carpeta" };
+                 done: "Copia terminada", history: "Historial", picker: "Elegir carpeta",
+                 library: "Tu biblioteca", album: "Disco", aside: "Archivos apartados" };
 let screen = "home", stack = [];
 function show(name, push = true) {
   if (push && screen !== name && screen !== "work") stack.push(screen);
@@ -250,6 +301,17 @@ function confirmBox(title, text, yes) {
   });
 }
 function errorBanner(box, msg) { box.textContent = msg; box.hidden = !msg; }
+function choiceBox(title, text, options) {           // options: [[etiqueta, valor, clase]]
+  return new Promise((ok) => {
+    $("ch-title").textContent = title; $("ch-text").textContent = text;
+    const d = $("chooser");
+    $("ch-buttons").replaceChildren(...options.map(([label, value, cls]) =>
+      el("button", { class: cls || "", onclick: () => { d.close(); ok(value); } }, label)),
+      el("button", { class: "text", onclick: () => { d.close(); ok(null); } }, "Cancelar"));
+    d.showModal();
+  });
+}
+const fileUrl = (p) => (p.startsWith("data:") ? p : "file://" + p.split("/").map(encodeURIComponent).join("/"));
 
 // ---------- Inicio ----------
 let settings = {};
@@ -260,6 +322,9 @@ function refreshHome() {
   $("in-path").textContent = pretty(settings.input);
   $("out-path").textContent = pretty(settings.output);
   $("contact").value = settings.contact || "";
+  const aside = access ? api("list_bad") : null;
+  $("aside-count").textContent = aside && !aside.error && aside.files.length
+    ? plural(aside.files.length, "archivo apartado", "archivos apartados") : "Ilegibles que quitaste de tu música";
   const info = access ? api("list_dirs", settings.input) : null;
   $("in-info").textContent = !info ? "" : info.error ? "No encuentro esta carpeta" :
     `${plural(info.audio_files, "canción", "canciones")} aquí · ${plural(info.dirs.length, "subcarpeta", "subcarpetas")}`;
@@ -307,13 +372,14 @@ function runJob(kind, started, onDone) {
 let result = null, filter = "review", current = null, chosen = undefined, changed = false;
 const needsReview = (r) => r.metadata === "review" || r.metadata === "no_match" || r.action === "ilegible";
 const isTie = (r) => /empate/.test(r.note);
-function showResult(res) {
-  result = res; changed = false; stack = ["home"]; show("result", false);
+function showResult(res, keep = false) {
+  if (!keep) { changed = false; stack = ["home"]; show("result", false); }
+  result = res;
   const s = res.summary;
   const tiles = [["Canciones", s.read], ["Se copiarán", s.copy], ["Con carátula", s.covers],
                  ["Duplicados", s.quarantine], ["Para revisar", s.review, s.review > 0], ["Ilegibles", s.unreadable, s.unreadable > 0]];
   $("tiles").replaceChildren(...tiles.map(([t, n, w]) => el("div", { class: "tile" + (w ? " warn" : "") }, el("b", {}, String(n)), el("span", {}, t))));
-  filter = res.rows.some(needsReview) ? "review" : "all";
+  if (!keep) filter = res.rows.some(needsReview) ? "review" : "all";
   renderRows();
 }
 document.querySelectorAll(".tabs button").forEach((b) => (b.onclick = () => { filter = b.dataset.f; renderRows(); }));
@@ -329,11 +395,14 @@ function renderRows() {
     const chip = r.action === "ilegible" ? ["bad", "Ilegible"] : r.action === "cuarentena" ? ["", "Duplicado"]
       : r.metadata === "review" ? ["warn", "Para revisar"] : isTie(r) ? ["warn", "Empate"]
       : r.metadata === "matched" ? ["ok", r.cover ? "Con disco y carátula" : "Con disco"] : ["", "Sin disco"];
-    const item = el(r.options.length ? "button" : "div", { class: "item" },
+    const bad = r.action === "ilegible";
+    const item = el(r.options.length || bad ? "button" : "div", { class: "item" },
       el("div", { class: "t" }, r.name),
       el("div", { class: "d" }, r.destination ? "→ " + r.destination : r.note),
-      el("span", { class: "chip " + chip[0] }, chip[1]));
+      el("span", { class: "chip " + chip[0] }, chip[1]),
+      r.action === "ilegible" ? el("span", { class: "chip", style: "margin-left:6px" }, "Tocar para apartar") : null);
     if (r.options.length) item.onclick = () => openReview(r);
+    if (bad) item.onclick = () => setAside(r);
     return item;
   }));
 }
@@ -343,6 +412,17 @@ $("apply").onclick = async () => {
   const ok = await confirmBox("¿Copiar?", `Se copiarán ${n} archivos a ${pretty(result.summary.output)}. Tu carpeta de música no se modifica.`, `Copiar ${n}`);
   if (ok) runJob("apply", api("apply"), showDone);
 };
+
+async function setAside(r) {
+  const ok = await confirmBox("¿Apartar este archivo?",
+    `«${r.name}» se moverá de tu música a la carpeta «_ilegibles» de la biblioteca nueva. No se borra: después puedes devolverlo o eliminarlo.`, "Apartar");
+  if (!ok) return;
+  const res = api("quarantine_bad", r.file);
+  if (res.error) return alert(res.error);
+  result.rows = result.rows.filter((x) => x !== r);
+  result.summary.unreadable -= 1;
+  showResult(result, true);
+}
 
 // ---------- Revisar ----------
 function openReview(r) {
@@ -387,6 +467,7 @@ function showDone(res) {
        el("span", { class: "chip bad" }, "No se copió"))));
 }
 $("done-home").onclick = goHome;
+$("done-library").onclick = () => { goHome(); openLibrary(); };
 $("done-undo").onclick = () => undoRun(lastRun);
 
 // ---------- Historial y deshacer ----------
@@ -415,6 +496,79 @@ async function undoRun(run) {
   alert(`Listo: ${r.moved} archivos movidos a la papelera.`);
   openHistory();
 }
+
+// ---------- Tu biblioteca ----------
+let lib = null;
+const initials = (s) => s.replace(/[^\p{L}\p{N} ]/gu, "").split(" ").filter(Boolean).slice(0, 2).map((w) => w[0]).join("").toUpperCase() || "♪";
+const cleanTrack = (f) => f.replace(/\.(m4a|mp3)$/i, "");
+function openLibrary() {
+  lib = api("library");
+  show("library");
+  if (lib.error) { $("lib-info").textContent = lib.error; return; }
+  $("lib-search").value = "";
+  renderLibrary();
+}
+function cover(a, cls) {
+  return a.cover ? el("img", { class: cls, src: fileUrl(a.cover), alt: "", loading: "lazy" })
+                 : el("div", { class: cls, "aria-hidden": "true" }, initials(a.album || a.artist));
+}
+function renderLibrary() {
+  const q = $("lib-search").value.trim().toLowerCase();
+  const match = (a) => !q || a.artist.toLowerCase().includes(q) || (a.album || "").toLowerCase().includes(q);
+  const albums = lib.albums.filter(match), loose = lib.loose.filter(match);
+  $("lib-info").textContent = lib.songs ? `${plural(lib.songs, "canción", "canciones")} · ${plural(lib.albums.length, "disco", "discos")}`
+    : "La biblioteca nueva está vacía. Simula y copia para llenarla.";
+  $("lib-albums").replaceChildren(...albums.map((a) => el("button", { class: "album", onclick: () => openAlbum(a) },
+    cover(a, "art"), el("div", { class: "t" }, a.album), el("div", { class: "d" }, a.artist))));
+  $("lib-loose-title").hidden = !loose.length;
+  $("lib-loose").replaceChildren(...loose.map((a) => el("button", { class: "item", onclick: () => openAlbum(a) },
+    el("div", { class: "t" }, a.artist), el("div", { class: "d" }, plural(a.tracks.length, "canción sin disco", "canciones sin disco")))));
+  if (q && !albums.length && !loose.length) $("lib-albums").replaceChildren(el("div", { class: "empty" }, "Nada coincide."));
+}
+$("lib-search").oninput = renderLibrary;
+$("go-library").onclick = openLibrary;
+function openAlbum(a) {
+  $("al-cover").replaceChildren(cover(a, "cover-big"));
+  $("al-name").textContent = a.album || "Sin disco";
+  $("al-artist").textContent = a.artist;
+  $("al-tracks").replaceChildren(...a.tracks.map((f) => {
+    const m = cleanTrack(f).match(/^(\d+) - (.*)$/);
+    return el("div", { class: "item track" }, el("span", { class: "n" }, m ? String(+m[1]) : "·"),
+      el("span", { class: "t grow" }, m ? m[2] : cleanTrack(f).replace(a.artist + " - ", "")));
+  }));
+  TITLES.album = a.album ? "Disco" : a.artist;
+  show("album");
+}
+
+// ---------- Archivos apartados ----------
+function openAside() {
+  show("aside");
+  renderAside();
+}
+function renderAside() {
+  const r = api("list_bad");
+  if (r.error) return $("aside-list").replaceChildren(el("div", { class: "empty" }, r.error));
+  if (!r.files.length) return $("aside-list").replaceChildren(el("div", { class: "empty" }, "No has apartado ningún archivo."));
+  $("aside-list").replaceChildren(...r.files.map((f) => el("button", { class: "item", onclick: () => asideActions(f) },
+    el("div", { class: "t" }, f.name),
+    el("div", { class: "d" }, f.original ? "Estaba en " + pretty(f.original) : "Origen desconocido"),
+    el("span", { class: "chip" }, `${(f.size / 1048576).toFixed(1)} MB`))));
+}
+async function asideActions(f) {
+  const what = await choiceBox(f.name, "¿Qué quieres hacer con este archivo?", [
+    ...(f.original ? [["Devolver a su sitio", "restore", ""]] : []), ["Eliminar para siempre", "delete", "danger"]]);
+  if (what === "restore") {
+    const r = api("restore_bad", f.path);
+    if (r.error) return alert(r.error);
+  } else if (what === "delete") {
+    const ok = await confirmBox("¿Eliminar para siempre?", `«${f.name}» se borrará del teléfono. Esto no se puede deshacer.`, "Eliminar");
+    if (!ok) return;
+    const r = api("delete_bad", f.path);
+    if (r.error) return alert(r.error);
+  } else return;
+  renderAside();
+}
+$("go-aside").onclick = openAside;
 
 // ---------- Elegir carpeta ----------
 let pickTarget = null, pickPath = null;
@@ -449,7 +603,8 @@ $("pk-use").onclick = () => {
 
 // ---------- Imitación para el navegador (solo vista previa; en el teléfono manda Android) ----------
 function mockBridge() {
-  let st = { input: ROOT + "/Music", output: ROOT + "/Música Organizada", contact: "" }, polls = 0, kind = null;
+  let st = { input: ROOT + "/Music", output: ROOT + "/Música Organizada", contact: "" }, polls = 0, kind = null, bad = [];
+  const art = (a, b) => "data:image/svg+xml," + encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'><rect width='10' height='10' fill='${a}'/><circle cx='5' cy='5' r='3' fill='${b}'/></svg>`);
   const rows = [
     { file: "a", name: "Nirvana - Smells Like Teen Spirit.m4a", action: "copiar", metadata: "matched", cover: true,
       destination: "Nirvana/Nevermind/01 - Smells Like Teen Spirit.m4a",
@@ -470,6 +625,13 @@ function mockBridge() {
       { state: "done", result: { summary: { read: 69, unreadable: 1, duplicate_groups: 0, copy: 69, quarantine: 0, tagged: 64, covers: 62, review: 5, output: st.output }, rows,
         run_id: "20261217-185629", counts: { copy: 69, cover_jpg: 58 }, errors: [], created: [] } }),
     choose: () => ({ ok: true }), runs: () => [{ run: "20261217-185629", files: 127, undone: false }],
+    quarantine_bad: () => ((bad = [{ path: "x", name: "Matchbox Twenty - Back 2 Good.m4a", size: 2297327, original: ROOT + "/Music/90s Radio/Matchbox Twenty - Back 2 Good.m4a" }]), { ok: true }),
+    list_bad: () => ({ files: bad }), restore_bad: () => ((bad = []), { ok: true }), delete_bad: () => ((bad = []), { ok: true }),
+    library: () => ({ songs: 7, loose: [{ artist: "Tag Team", tracks: ["Tag Team - Whoomp! There It Is (Radio Edit).m4a"] }], albums: [
+      { artist: "Nirvana", album: "Nevermind", cover: art("#3c6e8f", "#e8a33d"), tracks: ["01 - Smells Like Teen Spirit.m4a"] },
+      { artist: "No Doubt", album: "Tragic Kingdom", cover: art("#8f3c4f", "#f4efe6"), tracks: ["03 - Just a Girl.m4a", "08 - Don't Speak.m4a"] },
+      { artist: "Sugar Ray", album: "14 - 59", cover: null, tracks: ["02 - Every Morning.m4a", "06 - Someday.m4a"] },
+      { artist: "Gin Blossoms", album: "New Miserable Experience", cover: art("#4f8f3c", "#14191b"), tracks: ["02 - Hey Jealousy.m4a"] }] }),
     undo: (r, a) => (a ? { moved: 127 } : { movable: 127 }),
     list_dirs: (p) => ({ path: p, parent: p.replace(/\/[^/]+$/, ""), audio_files: 1, dirs: [{ name: "90s Radio", path: p + "/90s Radio" }, { name: "Podcasts", path: p + "/Podcasts" }] }),
   };

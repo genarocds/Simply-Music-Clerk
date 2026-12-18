@@ -132,3 +132,76 @@ def test_apply_after_a_choice_needs_a_new_simulation(app):
     row = next(x for x in wait()["result"]["rows"] if x["action"] == "copiar")
     app_api.choose(row["file"], 0)
     assert "simula" in json.loads(app_api.apply())["error"].lower()
+
+
+# ---------- Archivos ilegibles: apartar, devolver, eliminar ----------
+
+@pytest.fixture
+def broken(app, m4a):
+    """Un M4A cortado (como 'Back 2 Good' en el teléfono) dentro de la música."""
+    p = m4a(app / "Music/Rock/Matchbox Twenty - Back 2 Good.m4a", seconds=20, seed=9)
+    p.write_bytes(p.read_bytes()[:-50_000])
+    app_api.simulate()
+    rows = wait()["result"]["rows"]
+    row = next(r for r in rows if r["action"] == "ilegible")
+    assert "UnsupportedAudioError" not in row["note"] and "incompleto" in row["note"]   # mensaje legible
+    return p, row
+
+
+def test_unreadable_file_is_moved_aside_and_can_be_restored(app, broken):
+    p, row = broken
+    data = p.read_bytes()
+    r = json.loads(app_api.quarantine_bad(row["file"]))
+    assert r["ok"] and not p.exists()
+    aside = json.loads(app_api.list_bad())
+    assert [x["name"] for x in aside["files"]] == [p.name] and aside["files"][0]["original"] == str(p)
+    moved = aside["files"][0]["path"]
+    assert open(moved, "rb").read() == data and "/_ilegibles/" in moved               # nada se perdió
+    assert json.loads(app_api.restore_bad(moved))["ok"] and p.read_bytes() == data
+    assert json.loads(app_api.list_bad())["files"] == []
+
+
+def test_only_files_marked_unreadable_can_be_moved(app, broken):
+    good = str(app / "Music/Bad Bunny - Tití Me Preguntó.m4a")
+    assert json.loads(app_api.quarantine_bad(good))["error"]
+    assert (app / "Music/Bad Bunny - Tití Me Preguntó.m4a").exists()
+    assert json.loads(app_api.quarantine_bad(str(app / "fuera.m4a")))["error"]
+
+
+def test_delete_only_inside_the_aside_folder(app, broken):
+    p, row = broken
+    app_api.quarantine_bad(row["file"])
+    moved = json.loads(app_api.list_bad())["files"][0]["path"]
+    good = str(app / "Music/Bad Bunny - Tití Me Preguntó.m4a")
+    assert json.loads(app_api.delete_bad(good))["error"] and (app / "Music/Bad Bunny - Tití Me Preguntó.m4a").exists()
+    assert json.loads(app_api.delete_bad(str(app / "Organizada/_ilegibles/../simply_music_report.csv")))["error"]
+    assert json.loads(app_api.delete_bad(moved))["ok"]
+    assert json.loads(app_api.list_bad())["files"] == []
+
+
+def test_restore_never_overwrites(app, broken):
+    p, row = broken
+    app_api.quarantine_bad(row["file"])
+    p.write_bytes(b"otra cosa")                                                        # algo nuevo en su sitio
+    moved = json.loads(app_api.list_bad())["files"][0]["path"]
+    assert json.loads(app_api.restore_bad(moved))["error"] and p.read_bytes() == b"otra cosa"
+
+
+# ---------- Ver la biblioteca organizada ----------
+
+def test_library_lists_albums_with_covers_and_loose_songs(app):
+    out = app / "Organizada"
+    for f in ["Nirvana/Nevermind/01 - Smells Like Teen Spirit.m4a", "Nirvana/Nevermind/cover.jpg",
+              "Nirvana/Nevermind/05 - Lithium.m4a", "Tag Team/Tag Team - Whoomp! There It Is.m4a",
+              "_duplicates_quarantine/x.m4a", "_ilegibles/y.m4a", "simply_music_report.csv"]:
+        (out / f).parent.mkdir(parents=True, exist_ok=True)
+        (out / f).write_bytes(b"x")
+    lib = json.loads(app_api.library())
+    assert lib["albums"] == [{"artist": "Nirvana", "album": "Nevermind", "cover": str(out / "Nirvana/Nevermind/cover.jpg"),
+                              "tracks": ["01 - Smells Like Teen Spirit.m4a", "05 - Lithium.m4a"]}]
+    assert lib["loose"] == [{"artist": "Tag Team", "tracks": ["Tag Team - Whoomp! There It Is.m4a"]}]
+    assert lib["songs"] == 3
+
+
+def test_library_of_a_missing_folder_is_empty(app):
+    assert json.loads(app_api.library()) == {"albums": [], "loose": [], "songs": 0}

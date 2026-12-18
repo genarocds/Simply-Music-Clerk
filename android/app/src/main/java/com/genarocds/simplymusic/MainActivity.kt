@@ -11,10 +11,12 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Environment
 import android.provider.Settings
+import android.view.WindowInsets
 import android.view.WindowManager
 import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
 import android.webkit.WebView
+import android.widget.FrameLayout
 import android.window.OnBackInvokedDispatcher
 import com.chaquo.python.Python
 import org.json.JSONArray
@@ -35,9 +37,21 @@ class MainActivity : Activity() {
         web.settings.javaScriptEnabled = true
         web.settings.domStorageEnabled = true
         web.webChromeClient = WebChromeClient()   // sin esto, alert() no se muestra
+        web.settings.allowFileAccess = true          // portadas (cover.jpg) de la biblioteca nueva
         web.addJavascriptInterface(Bridge(this), "Android")
         web.loadUrl("file:///android_asset/index.html")
-        setContentView(web)
+        // Android 15+ dibuja la app bajo la barra de estado y la de gestos: se deja su espacio
+        val root = FrameLayout(this)
+        root.setBackgroundColor(0xFF14191B.toInt())
+        root.addView(web)
+        if (Build.VERSION.SDK_INT >= 30) {
+            root.setOnApplyWindowInsetsListener { v, insets ->
+                val bars = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.ime())
+                v.setPadding(bars.left, bars.top, bars.right, bars.bottom)
+                insets
+            }
+        }
+        setContentView(root)
         if (Build.VERSION.SDK_INT >= 33) {
             onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT) {
                 back()
@@ -92,7 +106,8 @@ class Bridge(private val activity: MainActivity) {
 
     // Solo estas funciones del motor; nada más se puede llamar desde la WebView.
     private val allowed = setOf(
-        "get_settings", "save_settings", "simulate", "status", "choose", "apply", "runs", "undo", "list_dirs"
+        "get_settings", "save_settings", "simulate", "status", "choose", "apply", "runs", "undo", "list_dirs",
+        "quarantine_bad", "list_bad", "restore_bad", "delete_bad", "library"
     )
 
     @JavascriptInterface
